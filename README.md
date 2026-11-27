@@ -5,11 +5,15 @@ corrige a perspectiva de cada uma, lê o nome com OCR e o identifica num catálo
 (nomes em inglês e português). Os resultados aparecem sobre a imagem: contornos, cantos, faixa do nome, rótulos
 coloridos pelo nível de confiança, trajetórias no vídeo, mapa de calor e comparação entre as etapas.
 
+**Avaliado em fotos reais de cartas:** em 4 fotos com resolução suficiente (22 cartas — grade de 15 cartas, foto de
+produto com cartas sobrepostas, carta antiga de 1997 e carta em português), **20 cartas foram identificadas e nenhuma
+foi identificada errado** (precisão 1,00, revocação 0,91).
+
 > Projeto final da disciplina de Visão Computacional e Inteligência Multimodal — equipe: **Gabriel Rocha Silva,
 > João Pedro Meira e João Victor Gomes Pereira**. É uma versão **simplificada e
 > reorganizada** do módulo `pc-scanner` do projeto pessoal JARVIS-MTG (ver [Origem e créditos](#fontes-e-créditos)).
 
-![Interface](docs/capturas/interface_resultado.png)
+![Grade de 15 cartas reais identificadas](docs/capturas/saida_real_91xdX91Fg6L.jpg)
 
 ## Sumário
 - [Problema e público](#problema-e-público)
@@ -41,11 +45,15 @@ há evidência suficiente.
 
 ## Funcionalidades
 - Entrada por **imagem**, **vídeo**, **webcam** ou **amostras de demonstração** que acompanham o projeto.
-- Detecção de **várias cartas** por quadro (contornos + aproximação poligonal + teste da proporção 63:88 mm),
-  inclusive cartas próximas unidas pela sombra (separação por erosão).
+- Detecção de **várias cartas** por quadro (contornos de três máscaras + aproximação poligonal + teste da proporção
+  63:88 mm + seleção pela hierarquia de contornos): cartas lado a lado numa grade, cartas encostadas, sobrepostas
+  ou unidas pela sombra (separação por erosão).
 - **Correção de perspectiva** (homografia) de cada carta para 630 × 880 px.
-- **OCR local** (Tesseract) da faixa do nome, com pré-processamento próprio, e leitura com a carta girada 180°.
-- **Busca aproximada** no catálogo (inglês e português) com nível de confiança e lista de candidatos.
+- **OCR local** (Tesseract) do nome: faixa fixa → **localização do título pelo OCR** quando o contorno achado não é
+  exatamente a borda da carta → janelas alternativas e **segmentação por cor** para títulos brancos de cartas antigas;
+  leitura com a carta girada 180°; várias cartas lidas em paralelo.
+- **Busca aproximada** no catálogo (inglês e português, cada face de cartas duplas indexada) com nível de confiança
+  e lista de candidatos; cartas pequenas demais na imagem não recebem nome inventado.
 - **Modo ao vivo** (`camera.py`): identificação em tempo real pela webcam, com OCR em segundo plano (a imagem não
   congela), inventário das cartas identificadas na sessão (CSV) e aviso de câmera escura, congelada ou desfocada.
 - **Rastreamento** no vídeo: ID estável por carta, cantos suavizados, orientação mantida durante a rotação e trajetória.
@@ -98,7 +106,7 @@ Não há pesos de rede neural para baixar: a detecção é feita com OpenCV clá
 
 ```powershell
 python app.py                                             # abre a interface (carrega a 1ª amostra)
-python app.py --imagem data_samples/imagens/multiplas_02.jpg
+python app.py --imagem data_samples/imagens/91xdX91Fg6L.jpg
 python app.py --video data_samples/video/mesa_demo.mp4
 python app.py --camera 0
 
@@ -106,7 +114,7 @@ python camera.py                                          # MODO AO VIVO: identi
 python camera.py --camera 1                               # outra câmera (python camera.py --listar mostra quais existem)
 python camera.py --video data_samples/video/mesa_demo.mp4 # simula a webcam com o vídeo de demonstração
 
-python -m pytest                                          # 47 testes automatizados
+python -m pytest                                          # 53 testes automatizados
 python tools/avaliar.py                                   # recalcula as métricas -> results/
 python tools/gerar_amostras.py                            # recria as amostras sintéticas (determinístico)
 python tools/gerar_figuras.py                             # recria as figuras de docs/capturas
@@ -179,14 +187,14 @@ Detalhes e justificativas em [docs/PIPELINE.md](docs/PIPELINE.md).
 | 1 | Aquisição | `src/acquisition/sources.py` — imagem, vídeo, webcam (DirectShow/MSMF) |
 | 2 | Validação e preparação | extensão, tamanho, decodificação, resolução mínima, conversão cinza/BGRA → BGR |
 | 3 | Pré-processamento | redimensionamento com proporção → cinza → CLAHE → gaussiano → Canny → dilatação + fechamento |
-| 4 | Método de visão | contornos externos → quadriláteros com proporção de carta → homografia → ROI do nome → OCR → catálogo |
+| 4 | Método de visão | contornos de 3 máscaras → quadriláteros com proporção de carta → seleção pela hierarquia (grupos e duplicatas) → homografia → título (faixa fixa ou localizado pelo OCR) → OCR → catálogo |
 | 5 | Interpretação | nível de confiança a partir do OCR e da similaridade; rastreamento por IoU no vídeo |
 | 6 | Elementos gráficos | camadas: preenchimento translúcido, contornos, cantos, ROI projetada, trajetória, rótulos, legenda |
 | 7 | Interface | Tkinter (`app.py`), processamento em thread separada |
 | 8 | Métricas | `src/metrics/` + `tools/avaliar.py` |
 | 9 | VLM | **não utilizado** (opcional no enunciado) — ver justificativa em [docs/PIPELINE.md](docs/PIPELINE.md#9-vlm) |
 
-![Etapas](docs/capturas/etapas_pipeline.jpg)
+![Etapas numa foto real](docs/capturas/etapas_pipeline_real.jpg)
 
 ## Relação com Computação Gráfica
 
@@ -221,11 +229,12 @@ scanner-cartas-visao/
 │   ├── visualization/          # mapeamento de coordenadas e desenho em camadas
 │   └── metrics/                # IoU, CER, FPS
 ├── data_samples/
-│   ├── imagens/                # 30 imagens de teste + verdade.json
+│   ├── imagens/                # FOTOS REAIS de cartas + verdade_reais.json (nomes esperados)
+│   ├── sinteticas/             # 30 cenas geradas por código + verdade.json (posição exata de cada carta)
 │   ├── video/                  # mesa_demo.mp4 + verdade.json
 │   ├── invalidos/              # arquivos propositalmente inválidos
 │   └── catalogo_cartas.csv.gz  # catálogo (nome EN, nome PT, tipo, custo)
-├── tests/                      # pytest (47 testes)
+├── tests/                      # pytest (53 testes, inclui fotos reais)
 ├── tools/                      # gerar_amostras.py, avaliar.py, gerar_figuras.py
 ├── results/                    # relatório de métricas, CSV, JSON e saídas anotadas
 ├── docs/                       # pipeline, arquitetura, métricas, diário, uso de IA, roteiro, capturas, apresentação
@@ -239,45 +248,52 @@ Todos os caminhos são relativos à raiz (`src/config.py`), então o projeto fun
 ## Métricas e resultados
 
 Metodologia e análise completas em [docs/METRICAS.md](docs/METRICAS.md); números brutos em
-[results/relatorio_metricas.md](results/relatorio_metricas.md) e [results/metricas_imagens.csv](results/metricas_imagens.csv).
+[results/relatorio_metricas.md](results/relatorio_metricas.md), [results/metricas_reais.csv](results/metricas_reais.csv)
+e [results/metricas_sinteticas.csv](results/metricas_sinteticas.csv).
 
-Conjunto de teste: 30 imagens identificadas (35 cartas) em 6 categorias — fácil, perspectiva/rotação, difícil
-(desfoque, ruído, luz), várias cartas, **limites** (casos em que se espera falha) e negativos (sem carta) — e um
-vídeo de 120 quadros com 3 cartas.
+**1. Fotos reais (conjunto principal)** — 7 imagens, 55 cartas; verdade de referência = nomes esperados.
+
+| Conjunto | Cartas | Certas | Erradas | Precisão | Revocação | F1 |
+|---|---|---|---|---|---|---|
+| Resolução suficiente (4 imagens) | 22 | **20** | **0** | 1,000 | 0,909 | 0,952 |
+| Todas, inclusive 3 imagens de ~450 px (cartas com ~95 px) | 55 | 21 | 0 | 1,000 | 0,382 | 0,553 |
+
+As 2 cartas legíveis não identificadas: *Blightcaster* (contorno errado na grade, exibida como BAIXA) e *Investigador
+de Segredos*, lida corretamente pelo OCR mas ausente dos dados da Scryfall (nenhum nome é inventado). Antes das
+melhorias desta versão, **nenhuma** das 22 cartas reais era identificada.
+
+**2. Cenas sintéticas** — 30 imagens (35 cartas) com a posição exata de cada carta, para medir a localização:
 
 | Métrica | Resultado |
 |---|---|
-| Detecção — precisão / revocação / F1 (IoU ≥ 0,5) | 0,969 / 0,886 / 0,925 |
-| IoU médio das detecções corretas | 0,966 |
-| OCR — CER médio (cartas detectadas) | 0,075 |
-| Identificação — acurácia top-1 | 93,5 % (100 % fora da categoria *limites*) |
+| Detecção — precisão / revocação / F1 (IoU ≥ 0,5) | 0,943 / 0,943 / 0,943 |
+| IoU médio das detecções corretas | 0,968 |
+| Identificação — acurácia top-1 | 97,0 % |
 | Identificações erradas exibidas como ALTA/MÉDIA | **0** |
-| Vídeo — revocação por quadro / trocas de ID / nomes corretos | 1,000 / 0 / 3 de 3 |
-| Tempo por imagem (mediana, com OCR) | ≈ 370 ms |
-| Detecção sem OCR | ≈ 5 ms por imagem |
-| Vídeo — processamento (mediana) | ≈ 6 ms/quadro (≈ 150 quadros/s; picos de ~0,5–1 s no quadro em que roda o OCR) |
+| Vídeo (120 quadros) — revocação por quadro / trocas de ID / nomes corretos | 1,000 / 0 / 3 de 3 |
+
+**Desempenho:** detecção ≈ 25 ms por imagem; OCR ≈ 0,3–1 s por carta (várias cartas em paralelo): ≈ 4,6 s para a foto de
+5 cartas e ≈ 12 s para a grade de 15; modo ao vivo ≈ 12 ms por quadro (o OCR roda em segundo plano).
 
 ## Exemplos de entrada e saída
 
-| Acerto: 3 cartas, PT e EN | Acerto difícil: desfoque (OCR "Nx born", MÉDIA) | Erro: cartas encostadas viram "uma carta deitada" |
+| Foto real: 5 cartas sobrepostas, todas identificadas | Carta antiga (1997): título branco lido por segmentação de cor | Carta em PT fora do catálogo: lida, mas não vira outra carta (BAIXA) |
 |---|---|---|
-| ![](docs/capturas/saida_multiplas_02.jpg) | ![](docs/capturas/saida_dificil_01.jpg) | ![](docs/capturas/saida_limite_03_cartas_encostadas.jpg) |
-| **Erro: fundo escuro — detecta a moldura interna, a ROI desloca e o OCR falha (BAIXA)** | **Reflexo no nome: lê "Armad:...." e ainda acerta (MÉDIA)** | **Negativo: objeto quadrado ignorado (proporção errada)** |
-| ![](docs/capturas/saida_limite_04_fundo_escuro.jpg) | ![](docs/capturas/saida_limite_06_reflexo_no_nome.jpg) | ![](docs/capturas/saida_negativo_02_objeto_quadrado.jpg) |
+| ![](docs/capturas/saida_real_91e1eEo2AoL.jpg) | ![](docs/capturas/saida_real_Bee_Sting_card_from_Portal-354x472_large.jpg) | ![](docs/capturas/saida_real_dfc-1.jpg) |
+| **Grade em baixa resolução: cartas detectadas, OCR recusado (cartas com ~95 px)** | **Sintética: reflexo no nome, lê "Armad:...." e acerta (MÉDIA)** | **Sintética: objeto quadrado ignorado (proporção errada)** |
+| ![](docs/capturas/saida_real_images_1.jpg) | ![](docs/capturas/saida_limite_06_reflexo_no_nome.jpg) | ![](docs/capturas/saida_negativo_02_objeto_quadrado.jpg) |
 
 ## Limitações conhecidas
-- **Cartas encostadas** (sem espaço entre elas) formam um único contorno; duas cartas lado a lado têm quase a
-  proporção de uma carta deitada e geram um falso positivo.
-- **Fundo escuro** (mesma cor da borda preta da carta): o contorno encontrado é a moldura interna e a faixa do nome
-  fica deslocada.
+- **Resolução:** a carta precisa ter pelo menos ~120 px de largura na imagem (nome com ≥ ~6 px de altura). Abaixo
+  disso ela é detectada, mas o OCR não é tentado — por isso as 3 fotos de ~450 px pontuam pouco.
+- **Nomes fora do catálogo:** o catálogo vem da Scryfall; algumas cartas não têm o nome em português lá (ex.: o
+  *Investigador de Segredos*). O nome é lido, mas fica BAIXA.
+- **Cartas abertas em leque** com o título encoberto, ou com contorno confundido com a arte (Blightcaster na grade),
+  não são identificadas.
 - **Carta pequena** (< ~3 % da imagem) ou **perspectiva extrema** (topo 60 % mais estreito que a base) não são detectadas.
 - **Desfoque forte** impede o OCR; reflexos sobre o nome degradam a leitura.
-- **Sobreposição** parcial (uma carta sobre a outra, mão na frente) não é tratada.
-- O layout da faixa do nome foi medido em cartas no formato moderno; cartas antigas, tokens, cartas divididas ou
-  com moldura especial podem ter o nome fora da ROI.
-- O conjunto de teste é **sintético** (com verdade de referência exata). Os resultados com fotos reais dependem da
-  câmera e da luz; o projeto de origem (JARVIS-MTG) foi validado com câmera real, mas este conjunto não inclui fotos
-  reais por causa dos direitos de imagem das ilustrações.
+- O conjunto real ainda é pequeno (7 imagens); vale acrescentar fotos tiradas pela equipe com a câmera da
+  apresentação (`data_samples/imagens/` + `verdade_reais.json`) e rodar `tools/avaliar.py`.
 - O OCR (~0,4–0,7 s por carta) é o gargalo: no modo ao vivo ele roda em segundo plano, uma carta por vez, então
   com muitas cartas novas ao mesmo tempo o nome da última pode levar alguns segundos para aparecer.
 - O modo ao vivo foi testado com o vídeo de demonstração como fonte simulada e com a webcam real desta máquina, mas a
@@ -286,8 +302,11 @@ vídeo de 120 quadros com 3 cartas.
 
 ## Ética e privacidade
 - Todo o processamento é **local**: nenhuma imagem é enviada para serviços externos; nenhum VLM ou API paga é usado.
-- As imagens e o vídeo de demonstração são **gerados por código** (`tools/gerar_amostras.py`): não contêm pessoas nem
-  ilustrações protegidas — apenas os nomes das cartas, que são dados factuais do catálogo.
+- **Fotos reais** (`data_samples/imagens/`): imagens de cartas e de produto encontradas na internet, usadas só para
+  avaliação acadêmica. As cartas e ilustrações são © Wizards of the Coast (e Square Enix nas cartas de Final Fantasy);
+  uso não comercial conforme a Fan Content Policy. Não contêm pessoas. As origens estão listadas em *Fontes e créditos*.
+- As cenas sintéticas e o vídeo de demonstração são **gerados por código** (`tools/gerar_amostras.py`), sem
+  ilustrações protegidas — apenas os nomes das cartas.
 - Ao usar a webcam, nenhuma imagem é gravada em disco a menos que o usuário clique em *Salvar resultado* (ou tecle
   S no modo ao vivo); o inventário da sessão grava só os nomes das cartas.
 - O resultado é apresentado como **sugestão** com nível de confiança; a interface avisa para conferir a carta física.
@@ -297,6 +316,11 @@ vídeo de 120 quadros com 3 cartas.
   adaptados — e o que mudou — estão indicados no cabeçalho de cada módulo: `vision.py` → `card_detector.py` (agora
   várias cartas + separação por erosão) e `preprocessing/ocr_prep.py`; `ocr.py` → `models/ocr.py`; `tracker.py`
   → `models/tracker.py` (reduzido de ~1900 para ~120 linhas); `tests/synth.py` → `src/synthetic.py`.
+- **Fotos reais de teste** (`data_samples/imagens/`): imagens públicas de cartas Magic: The Gathering obtidas na
+  internet (fotos de produto e digitalizações de cartas) — `91e1eEo2AoL.jpg` e `91xdX91Fg6L.jpg` (fotos de anúncio de
+  loja), `Bee_Sting_card_from_Portal-354x472_large.jpg` (digitalização da carta *Bee Sting*, Portal 1997),
+  `dfc-1.jpg` (carta *Investigador de Segredos*, edição brasileira) e `images*.jpg` (miniaturas de grades e de cartas
+  em leque). Cartas e artes © Wizards of the Coast. _Equipe: registrar aqui a URL de origem de cada imagem._
 - **Catálogo de cartas:** dados da [Scryfall](https://scryfall.com/docs/api/bulk-data) (Oracle Cards e nomes em
   português), exportados do banco do JARVIS-MTG. Magic: The Gathering, os nomes das cartas e símbolos são
   propriedade da Wizards of the Coast; uso não comercial e educacional, conforme a

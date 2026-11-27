@@ -40,6 +40,11 @@ class Match:
     score: float          # 0..1
     exact: bool
 
+    @property
+    def is_face(self) -> bool:
+        """O texto casou com UMA face de carta dupla ("Lightning Bolt" em "Emeritus of Conflict // Lightning Bolt")."""
+        return "//" in (self.card.name_en if self.language == "en" else self.card.name_pt) and "//" not in self.matched_name
+
 
 def _trigrams(s: str) -> set[str]:
     s = f"  {s} "
@@ -51,21 +56,27 @@ class CardCatalog:
         if not cards:
             raise CatalogError("O catálogo está vazio.")
         self.cards = cards
-        self._exact: dict[str, list[tuple[int, str]]] = defaultdict(list)
+        self._exact: dict[str, list[tuple[int, str, str]]] = defaultdict(list)   # chave -> (carta, idioma, nome)
         self._names: list[tuple[str, int, str, str]] = []          # (compact, card_idx, lang, display)
         self._index: dict[str, list[int]] = defaultdict(list)      # trigrama -> posições em _names
         for i, c in enumerate(cards):
+            seen: set[str] = set()
             for lang, name in (("en", c.name_en), ("pt", c.name_pt)):
                 if not name:
                     continue
-                key = compact(name)
-                if not key:
-                    continue
-                self._exact[key].append((i, lang))
-                pos = len(self._names)
-                self._names.append((key, i, lang, name))
-                for tg in _trigrams(key):
-                    self._index[tg].append(pos)
+                # Cartas de duas faces/divididas ("Accursed Witch // Infectious Curse"): a carta física mostra só
+                # o nome de UMA face no topo, então cada face também é indexada sozinha.
+                variants = [name] + ([f.strip() for f in name.split("//")] if "//" in name else [])
+                for display in variants:
+                    key = compact(display)
+                    if not key or key in seen:
+                        continue
+                    seen.add(key)
+                    self._exact[key].append((i, lang, display))
+                    pos = len(self._names)
+                    self._names.append((key, i, lang, display))
+                    for tg in _trigrams(key):
+                        self._index[tg].append(pos)
 
     @classmethod
     def load(cls, path: str | Path) -> "CardCatalog":
@@ -92,9 +103,8 @@ class CardCatalog:
         if len(key) < 3:
             return []
         results: dict[int, Match] = {}
-        for idx, lang in self._exact.get(key, []):
-            c = self.cards[idx]
-            results[idx] = Match(c, c.name_en if lang == "en" else c.name_pt, lang, 1.0, True)
+        for idx, lang, display in self._exact.get(key, []):
+            results[idx] = Match(self.cards[idx], display, lang, 1.0, True)   # a face/nome que casou, não o nome todo
 
         # Pré-seleção por trigramas: só compara a fundo os 150 nomes com mais trigramas em comum.
         counts: Counter[int] = Counter()
@@ -110,7 +120,8 @@ class CardCatalog:
             prev = results.get(idx)
             if prev is None or (not prev.exact and score > prev.score):
                 results[idx] = Match(self.cards[idx], display, lang, score, False)
-        return sorted(results.values(), key=lambda m: (m.exact, m.score), reverse=True)[:limit]
+        # empate: o nome completo de uma carta vem antes da face de outra carta com o mesmo nome
+        return sorted(results.values(), key=lambda m: (m.exact, m.score, not m.is_face), reverse=True)[:limit]
 
     def random_names(self, n: int, seed: int = 0, lang: str = "en") -> list[str]:
         import random

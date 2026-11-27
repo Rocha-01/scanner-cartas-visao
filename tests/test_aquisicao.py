@@ -5,13 +5,13 @@ import pytest
 
 from src.acquisition import CameraSource, InputError, VideoSource, load_image
 from src.acquisition.sources import validate_frame
-from src.config import DATA_SAMPLES, SAMPLE_IMAGES, SAMPLE_VIDEOS
+from src.config import DATA_SAMPLES, SAMPLE_SYNTH, SAMPLE_VIDEOS
 
 INVALID = DATA_SAMPLES / "invalidos"
 
 
 def test_carrega_imagem_valida():
-    img = load_image(SAMPLE_IMAGES / "facil_01.jpg")
+    img = load_image(SAMPLE_SYNTH / "facil_01.jpg")
     assert img.ndim == 3 and img.dtype == np.uint8
 
 
@@ -28,7 +28,7 @@ def test_arquivos_invalidos(name, expected):
 
 def test_arquivo_inexistente():
     with pytest.raises(InputError, match="não encontrado"):
-        load_image(SAMPLE_IMAGES / "nao_existe.jpg")
+        load_image(SAMPLE_SYNTH / "nao_existe.jpg")
 
 
 def test_video_invalido():

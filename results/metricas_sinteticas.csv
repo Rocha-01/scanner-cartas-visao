@@ -1,0 +1,36 @@
+﻿arquivo,categoria,verdade,idioma,iou,ocr,cer,ocr_conf,previsto,nivel,score,correto,ocr_ms,cabeca_para_baixo
+facil_01.jpg,fácil,Trançado de Fogo,pt,0.985,Trancado de Fogo,0.0,94.2,Trançado de Fogo,ALTA,1.0,True,343.4,False
+facil_02.jpg,fácil,Pegasus Stampede,en,0.97,Pegasus Stampede,0.0,95.0,Pegasus Stampede,ALTA,1.0,True,592.2,False
+facil_03.jpg,fácil,Aposta Arriscada,pt,0.984,Aposta Arriscada,0.0,89.6,Aposta Arriscada,ALTA,1.0,True,344.4,False
+facil_04.jpg,fácil,Leap of Faith,en,0.988,Leap of Faith,0.0,95.6,Leap of Faith,ALTA,1.0,True,336.2,False
+facil_05.jpg,fácil,Bladed Pinions,en,0.985,Bladed Pinions,0.0,93.4,Bladed Pinions,ALTA,1.0,True,338.5,False
+facil_06.jpg,fácil,Guarda de Honra,pt,0.986,Guarda de Honra,0.0,92.8,Guarda de Honra,ALTA,1.0,True,338.0,False
+facil_07.jpg,fácil,Oxidda Golem,en,0.984,Oxidda Golem,0.0,93.5,Oxidda Golem,ALTA,1.0,True,332.3,False
+facil_08.jpg,fácil,Flourishing Defenses,en,0.984,Flourishing Defenses,0.0,95.9,Flourishing Defenses,ALTA,1.0,True,577.1,False
+perspectiva_01.jpg,perspectiva/rotação,Knight Paladin,pt,0.976,Knight Paladin,0.0,96.0,Knight Paladin,ALTA,1.0,True,336.7,False
+perspectiva_02.jpg,perspectiva/rotação,Armadura de Belbe,pt,0.978,Armadura de Belbe,0.0,91.7,Armadura de Belbe,ALTA,1.0,True,346.9,False
+perspectiva_03.jpg,perspectiva/rotação,Casca do Esfolador,pt,0.973,Casca do Esfolador,0.0,92.1,Casca do Esfolador,ALTA,1.0,True,347.1,False
+perspectiva_04.jpg,perspectiva/rotação,Banho de luz,pt,0.965,Banho de luz,0.0,94.4,Banho de luz,ALTA,1.0,True,332.8,False
+perspectiva_05.jpg,perspectiva/rotação,Reprovação,pt,0.956,Reprovação SO,0.3,62.9,Reprovação,ALTA,1.0,True,1568.9,False
+perspectiva_06.jpg,perspectiva/rotação,Drenar Vigor,pt,0.976,Drenar Vigor,0.0,94.0,Drenar Vigor,ALTA,1.0,True,5922.4,True
+dificil_01.jpg,difícil,Nyxborn Eidolon,en,0.963,Nx born Eidolon,0.133,27.0,Nyxborn Eidolon,MÉDIA,0.963,True,7075.1,False
+dificil_02.jpg,difícil,Evasão pelas Vielas,pt,0.963,Evasão pelas Vielas,0.0,90.7,Evasão pelas Vielas,ALTA,1.0,True,561.6,False
+dificil_03.jpg,difícil,Patrulha da Feira,pt,0.983,Patrulha da Feira,0.0,94.5,Patrulha da Feira,ALTA,1.0,True,346.2,False
+dificil_04.jpg,difícil,Raptor Aguilhodonte,pt,0.967,Raptor Aguilhodonte,0.0,70.1,Raptor Aguilhodonte,ALTA,1.0,True,371.5,False
+multiplas_01.jpg,várias cartas,Claim the Precious,en,0.983,Claim the Precious,0.0,95.2,Claim the Precious,ALTA,1.0,True,362.3,False
+multiplas_01.jpg,várias cartas,Garras do Rio,pt,0.979,Garras do Rio,0.0,94.8,Garras do Rio,ALTA,1.0,True,355.9,False
+multiplas_02.jpg,várias cartas,Dilacerador de Madeira,pt,0.978,Dilacerador de Madeira,0.0,92.8,Dilacerador de Madeira,ALTA,1.0,True,393.8,False
+multiplas_02.jpg,várias cartas,Murro Selvagem,pt,0.978,Murro Selvagem,0.0,84.3,Murro Selvagem,ALTA,1.0,True,621.8,False
+multiplas_02.jpg,várias cartas,Spider Manifestation,en,0.973,Spider Manifestation,0.0,96.5,Spider Manifestation,ALTA,1.0,True,382.0,False
+multiplas_03.jpg,várias cartas,Mothrider Cavalry,en,0.983,Mothrider Cavalry,0.0,92.7,Mothrider Cavalry,ALTA,1.0,True,358.7,False
+multiplas_03.jpg,várias cartas,Tirano da Discórdia,pt,0.981,Tirano da Discordia,0.0,81.7,Tirano da Discórdia,ALTA,1.0,True,392.7,False
+multiplas_04.jpg,várias cartas,Venomized Cat,en,0.981,Venomized Cat,0.0,90.8,Venomized Cat,ALTA,1.0,True,391.2,False
+multiplas_04.jpg,várias cartas,Capanga Fanático,pt,0.978,Capanga Fanatico,0.0,91.0,Capanga Fanático,ALTA,1.0,True,375.7,False
+multiplas_04.jpg,várias cartas,Military Intelligence,en,0.973,Military Intelligence,0.0,87.7,Military Intelligence,ALTA,1.0,True,640.1,False
+limite_01_carta_pequena.jpg,limites,Coordinated Charge,en,0,,1.0,-1,,NÃO DETECTADA,0,False,0,False
+limite_02_desfoque_extremo.jpg,limites,Cackling Observer,en,0.959,fi Mu,0.882,43.7,,BAIXA,0.857,False,6938.2,False
+limite_03_cartas_encostadas.jpg,limites,Véu de Pássaros,pt,0.883,Véu de Pássaros,0.0,92.0,Véu de Pássaros,ALTA,1.0,True,1210.2,False
+limite_03_cartas_encostadas.jpg,limites,Archangel of Strife,en,0.88,Archangel of Strife,0.0,88.3,Archangel of Strife,ALTA,1.0,True,1075.4,False
+limite_04_fundo_escuro.jpg,limites,Knight of Sursi,en,0.892,Knight of Sursi oo,0.2,80.0,Knight of Sursi,ALTA,1.0,True,1148.9,False
+limite_05_perspectiva_extrema.jpg,limites,Elvish Archdruid,en,0,,1.0,-1,,NÃO DETECTADA,0,False,0,False
+limite_06_reflexo_no_nome.jpg,limites,Armadura de Placas,pt,0.987,Armada... .. de Placas,0.389,47.2,Armadura de Placas,MÉDIA,0.933,True,6278.3,False

@@ -20,7 +20,7 @@ Segue a estrutura da seção 13 do enunciado. Figuras prontas em `docs/capturas/
 | 14 | Evolução e dificuldades | JARVIS (20 mil linhas) → versão simplificada; problemas e soluções | DIARIO_DESENVOLVIMENTO.md |
 | 15 | VLM | não utilizado e por quê | PIPELINE.md §9 |
 | 16 | Contribuições e créditos | tabela da equipe; fontes; uso de IA | README, USO_DE_IA.md |
-| — | Demonstração ao vivo | 1) amostra `multiplas_02`; 2) clicar numa carta; 3) modo comparação; 4) mexer no blur/Canny e ver a detecção mudar; 5) vídeo com trajetória; 6) abrir `data_samples/invalidos/imagem_corrompida.jpg` | `python app.py` |
+| — | Demonstração ao vivo | 1) foto real `91xdX91Fg6L.jpg` (grade de 15 cartas); 2) clicar numa carta; 3) modo comparação; 4) mexer no blur/Canny e ver a detecção mudar; 5) vídeo com trajetória; 6) abrir `data_samples/invalidos/imagem_corrompida.jpg` | `python app.py` |
 | — | Tempo real com a webcam | mostrar 2–3 cartas físicas, girar uma (ID e orientação se mantêm), tampar a câmera (aviso), tecla M (mapa de calor), inventário no painel e o CSV gerado | `python camera.py` |
 
 ## Plano B

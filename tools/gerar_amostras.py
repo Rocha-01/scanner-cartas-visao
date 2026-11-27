@@ -3,8 +3,8 @@
     python tools/gerar_amostras.py
 
 Saídas (caminhos relativos à raiz do projeto):
-    data_samples/imagens/*.jpg          imagens de teste (30)
-    data_samples/imagens/verdade.json   posição (4 cantos) e nome de cada carta em cada imagem
+    data_samples/sinteticas/*.jpg       cenas sintéticas de teste (30)
+    data_samples/sinteticas/verdade.json  posição (4 cantos) e nome de cada carta em cada cena
     data_samples/video/mesa_demo.mp4    vídeo de 6 s com 3 cartas em movimento
     data_samples/video/verdade.json     posição e ID de cada carta em cada quadro
     data_samples/invalidos/             arquivos propositalmente inválidos (teste de tratamento de erros)
@@ -23,7 +23,7 @@ import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from src.config import CATALOG_FILE, DATA_SAMPLES, SAMPLE_IMAGES, SAMPLE_VIDEOS  # noqa: E402
+from src.config import CATALOG_FILE, DATA_SAMPLES, SAMPLE_SYNTH, SAMPLE_VIDEOS  # noqa: E402
 from src.models.catalog import CardCatalog  # noqa: E402
 from src.synthetic import SceneCard, SceneSpec, background, card_corners, paste_card, render_card, render_scene  # noqa: E402
 
@@ -86,16 +86,16 @@ def write_jpg(path: Path, img: np.ndarray, q: int = 90) -> None:
 
 
 def make_images(catalog: CardCatalog) -> None:
-    SAMPLE_IMAGES.mkdir(parents=True, exist_ok=True)
+    SAMPLE_SYNTH.mkdir(parents=True, exist_ok=True)
     specs = build_specs(catalog.random_names(20, seed=1, lang="en"), catalog.random_names(20, seed=2, lang="pt"))
     manifest = []
     for s in specs:
         img, truth = render_scene(s)
-        write_jpg(SAMPLE_IMAGES / s.file, img)
+        write_jpg(SAMPLE_SYNTH / s.file, img)
         manifest.append({"file": s.file, "category": s.category, "cards": truth,
                          "conditions": {"blur": s.blur, "noise": s.noise, "light": s.light, "bg": s.bg}})
-    (SAMPLE_IMAGES / "verdade.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
-    print(f"{len(specs)} imagens em {SAMPLE_IMAGES}")
+    (SAMPLE_SYNTH / "verdade.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"{len(specs)} imagens em {SAMPLE_SYNTH}")
 
 
 def make_video(catalog: CardCatalog, seconds: float = 6.0, fps: int = 20) -> None:

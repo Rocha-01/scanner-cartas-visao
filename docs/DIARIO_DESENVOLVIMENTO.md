@@ -70,7 +70,42 @@ cenas sintéticas), divisão de tarefas (README › Equipe).
 - Nesta máquina havia 3 "câmeras": uma tampada/escura, uma virtual (imagem parada) e uma preta. Daí o aviso
   automático de imagem escura/congelada/desfocada e a tecla C para trocar de câmera.
 
+## Fotos reais de cartas
+A equipe acrescentou 7 fotos reais (grades digitalizadas, foto de produto, carta antiga, carta em português,
+miniaturas). Teste da versão anterior nelas: **0 de 22 cartas legíveis identificadas** — a versão estava ajustada
+às cenas sintéticas. A partir daí as fotos reais viraram o conjunto principal e as sintéticas foram para
+`data_samples/sinteticas/` (continuam medindo a localização com IoU).
+
+- **Problema 9:** a grade de 15 cartas virava um único contorno. Causa vista na máscara: a morfologia forte preenche
+  cartas reais (muita textura) e une as vizinhas. **Solução:** contornos de todos os níveis (`RETR_CCOMP`), uma
+  máscara de bordas finas, e uma seleção que descarta "grupos" e duplicatas aninhadas → 15/15 cartas detectadas.
+- **Problema 10:** o recorte fixo do nome caía fora do título quando o contorno era a moldura interna (carta PT) ou
+  incluía a margem (Bee Sting). **Solução:** o Tesseract localiza as linhas de texto no topo da carta (psm 6) e cada
+  linha é testada no catálogo. Grade: 14/15; foto de produto: 4/5.
+- **Problema 11:** *Magitek Scythe* não era lido: o CLAHE realçava a arte logo abaixo do título e o OCR juntava os
+  dois. **Solução:** tons de cinza simples primeiro, CLAHE depois. Foto de produto: 5/5.
+- **Problema 12:** *Accursed Witch* não existia no catálogo — é uma carta de duas faces ("Accursed Witch // Infectious
+  Curse"). **Solução:** indexar cada face. Efeito colateral pego pelos testes: "Lightning Bolt" passou a casar com a
+  face de "Emeritus of Conflict // Lightning Bolt" — corrigido dando prioridade ao nome completo.
+- **Problema 13 (o mais grave):** nomes errados exibidos como MÉDIA — Bee Sting → "Exaustão", miniatura → "Fardo",
+  "LE ad" → face "Lead". **Soluções:** texto aproximado precisa de ≥ 6 letras; nome exato com < 6 letras e OCR inseguro
+  vira BAIXA; a regra usa o nome da face que casou; cartas com < 120 px de largura não passam pelo OCR. Resultado: 0
+  erradas.
+- **Problema 14:** o título branco do *Bee Sting* (1997) não separava da textura verde em tons de cinza. **Solução:**
+  segmentação por cor no HSV (brilho alto, saturação baixa) → "Bee Sting", confiança 88.
+- **Problema 15:** as mudanças pioraram as cenas sintéticas (F1 0,925 → 0,845; vídeo 3/3 → 1/3). Causas: a caixa da
+  arte (retângulo com quase a proporção de carta) fazia a carta ser descartada como "grupo"; a máscara adaptativa só
+  rodava quando nada era achado; a regra de tamanho mínimo (180 px) bloqueava as cartas do vídeo (~160 px); e o
+  maior contorno incluía a sombra e "tocava" a borda da imagem. **Soluções:** grupo só com cobertura ≥ 80 %; as três
+  máscaras sempre; mínimo de 120 px; entre quase-duplicatas fica a de melhor forma. Resultado: F1 0,943 (melhor que
+  o original), vídeo 3/3, e os casos-limite "cartas encostadas" e "fundo escuro" passaram a funcionar.
+- **Problema 16:** lentidão (30–40 s nas grades). **Solução:** OCR das cartas em paralelo, parar no primeiro ALTA,
+  menos tentativas com a carta de cabeça para baixo → grade em ~12 s, foto de produto em ~4,5 s.
+- Resultado final nas fotos reais legíveis: **20 de 22 cartas, 0 erradas**. As 2 restantes: um contorno errado
+  (Blightcaster) e um nome que não existe nos dados da Scryfall.
+
 ## Dificuldades e aprendizados
+- **Ajustar só com dados sintéticos engana:** a versão com 100 % nas sintéticas acertava 0 % das cartas reais.
 - O conjunto sintético é fácil para o OCR; foi preciso criar casos-limite para ter erros a analisar.
 - A métrica mais importante para o usuário não é a acurácia, e sim **não mostrar um nome errado como confiável**.
 - Rodar o OCR em todo quadro inviabiliza o tempo real; o rastreamento permite ler cada carta uma vez.

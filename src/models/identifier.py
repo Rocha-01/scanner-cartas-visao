@@ -24,6 +24,9 @@ from .text import clean_ocr, compact, query_variants
 NAME_TOP, NAME_BOTTOM = 0.047, 0.100
 NAME_LEFT = 0.055
 NAME_RIGHTS = (0.80, 0.70)      # o custo de mana fica à direita; o 2º recorte o exclui com mais folga
+# Deslocamentos verticais extras da faixa: o contorno achado numa foto real pode ser a borda da carta, a moldura
+# interna (faixa mais para cima) ou incluir a margem da foto/escaneamento (faixa mais para baixo).
+NAME_WINDOWS = ((0.017, 0.070), (0.077, 0.130), (0.0, 0.100))   # (topo, base) alternativos da faixa
 
 
 class Level(Enum):
@@ -44,6 +47,7 @@ class Identification:
     ocr_input: np.ndarray | None = None         # imagem binarizada enviada ao OCR
     upside_down: bool = False
     elapsed_ms: float = 0.0
+    roi_rect: tuple[int, int, int, int] | None = None   # faixa lida, em coordenadas da carta corrigida
 
     @property
     def best(self) -> Match | None:
@@ -54,15 +58,17 @@ class Identification:
         b = self.best
         if b is None:
             return "não identificada"
-        return b.card.name_pt if b.language == "pt" and b.card.name_pt else b.card.name_en
+        return b.matched_name          # nome como aparece na carta (a face lida, no idioma lido)
 
 
-def name_roi_rect(right: float = NAME_RIGHTS[0], w: int = 630, h: int = 880) -> tuple[int, int, int, int]:
+def name_roi_rect(right: float = NAME_RIGHTS[0], w: int = 630, h: int = 880,
+                  window: tuple[float, float] = (NAME_TOP, NAME_BOTTOM)) -> tuple[int, int, int, int]:
     """Retângulo (x0, y0, x1, y1) da faixa do nome no espaço da carta corrigida."""
-    return int(NAME_LEFT * w), int(NAME_TOP * h), int(right * w), int(NAME_BOTTOM * h)
+    return int(NAME_LEFT * w), int(window[0] * h), int(right * w), int(window[1] * h)
 
 
-MIN_FUZZY_CHARS = 5     # textos curtos ("mm o") casam por acaso com nomes curtos ("Mó"): nunca passam de BAIXA
+MIN_FUZZY_CHARS = 6     # textos curtos ("mm o", "E x STO") casam por acaso com nomes curtos: nunca passam de BAIXA
+MIN_EXACT_WEAK = 6      # nome exato mas OCR pouco confiante: só vale como MÉDIA se tiver ao menos 6 letras
 
 
 def classify(ocr_conf: float, matches: list[Match], min_score: float, text: str = "") -> Level:
@@ -74,11 +80,22 @@ def classify(ocr_conf: float, matches: list[Match], min_score: float, text: str 
         return Level.HIGH
     if not best.exact and text and len(compact(text)) < MIN_FUZZY_CHARS:
         return Level.LOW
+    if best.exact and len(compact(best.matched_name)) < MIN_EXACT_WEAK:
+        return Level.LOW        # ex.: "FARDO" lido de uma carta borrada — palavra curta e OCR inseguro
     if best.exact or (best.score >= max(min_score, 0.85) and best.score - second >= 0.08):
         return Level.MEDIUM
     if best.score >= min_score and best.score - second >= 0.12:
         return Level.MEDIUM
     return Level.LOW
+
+
+_MESSAGES = {
+    Level.HIGH: "Nome encontrado no catálogo.",
+    Level.MEDIUM: "Nome provável (confira).",
+    Level.LOW: "Texto lido, mas sem candidato confiável no catálogo.",
+    Level.NONE: "Texto lido não corresponde a nenhuma carta.",
+}
+TITLE_BAND = 0.20        # faixa superior da carta corrigida onde o título é procurado (fração da altura)
 
 
 class CardIdentifier:
@@ -91,15 +108,31 @@ class CardIdentifier:
         return self.catalog is not None and self.ocr is not None
 
     def identify(self, card: np.ndarray, min_score: float = 0.72) -> Identification:
+        """Lê o nome da carta corrigida.
+
+        1. Recorte FIXO da faixa do nome (rápido; acerta quando o contorno achado é a borda da carta).
+        2. Se não deu ALTA: o Tesseract LOCALIZA as linhas de texto no topo da carta e cada linha é testada no
+           catálogo. Necessário em cartas reais, onde o contorno achado pode ser a moldura interna, incluir a margem
+           da foto, ou a carta ter outro layout (cartas antigas, molduras especiais, cartas de duas faces).
+        3. Se ainda não identificou: tudo de novo com a carta girada 180° (de cabeça para baixo).
+        """
         t0 = time.perf_counter()
         if not self.available:
             return Identification(Level.NONE, "OCR ou catálogo indisponível.")
         best: Identification | None = None
-        # 1º a carta em pé; se não der certo, girada 180° (carta de cabeça para baixo na mesa).
         for upside_down in (False, True):
             img = cv2.rotate(card, cv2.ROTATE_180) if upside_down else card
-            for right in NAME_RIGHTS:
-                r = self._read(img, right, min_score)
+            if not upside_down:   # ordem: do mais barato/provável ao mais caro
+                attempts = [lambda: self._read(img, NAME_RIGHTS[0], min_score),
+                            lambda: self._locate_title(img, min_score, clahe=False),
+                            *[(lambda wd=wd: self._read(img, NAME_RIGHTS[0], min_score, wd)) for wd in NAME_WINDOWS],
+                            lambda: self._locate_title(img, min_score, clahe=True),
+                            lambda: self._read(img, NAME_RIGHTS[1], min_score)]
+            else:                 # cartas de cabeça para baixo são raras: só as duas tentativas principais
+                attempts = [lambda: self._read(img, NAME_RIGHTS[0], min_score),
+                            lambda: self._locate_title(img, min_score, clahe=False)]
+            for attempt in attempts:
+                r = attempt()
                 r.upside_down = upside_down
                 if best is None or _rank(r) > _rank(best):
                     best = r
@@ -111,38 +144,84 @@ class CardIdentifier:
         best.elapsed_ms = (time.perf_counter() - t0) * 1000
         return best
 
-    def _read(self, card: np.ndarray, right: float, min_score: float) -> Identification:
-        x0, y0, x1, y1 = name_roi_rect(right, card.shape[1], card.shape[0])
-        roi = card[y0:y1, x0:x1]
+    # ------------------------------------------------------------------------------------------------
+    def _match(self, text: str, conf: float, min_score: float) -> tuple[Level, list[Match]]:
+        matches: list[Match] = []
+        query = text
+        for q in query_variants(text):
+            matches, query = self.catalog.search(q), q
+            if matches and matches[0].exact:
+                break
+        return classify(conf, matches, min_score, query), matches
+
+    def _read_crop(self, roi: np.ndarray, rect: tuple[int, int, int, int], min_score: float) -> Identification:
+        """OCR de uma linha (psm 7) sobre um recorte, com as duas variações de pré-processamento."""
         stages = prepare_name_roi(roi)
         best = Identification(Level.NONE, "Nenhum texto legível na faixa do nome.", name_roi=roi,
-                              ocr_input=stages.get("binary"))
-        for key in ("binary", "sharp"):
+                              ocr_input=stages.get("binary"), roi_rect=rect)
+        for key in ("binary", "sharp", "branco"):
+            if key not in stages:
+                continue
             try:
                 ocr: OcrResult = self.ocr.read_line(stages[key])
             except OcrError as e:
-                return Identification(Level.NONE, f"Erro no OCR: {e}", name_roi=roi)
+                return Identification(Level.NONE, f"Erro no OCR: {e}", name_roi=roi, roi_rect=rect)
             text = clean_ocr(ocr.text)
             if len(compact(text)) < 3:
                 continue
-            matches: list[Match] = []
-            query = text
-            for q in query_variants(text):
-                matches, query = self.catalog.search(q), q
-                if matches and matches[0].exact:
-                    break
-            level = classify(ocr.confidence, matches, min_score, query)
-            msg = {
-                Level.HIGH: "Nome encontrado no catálogo.",
-                Level.MEDIUM: "Nome provável (confira).",
-                Level.LOW: "Texto lido, mas sem candidato confiável no catálogo.",
-                Level.NONE: "Texto lido não corresponde a nenhuma carta.",
-            }[level]
-            r = Identification(level, msg, text, ocr.confidence, matches, roi, stages[key])
+            level, matches = self._match(text, ocr.confidence, min_score)
+            r = Identification(level, _MESSAGES[level], text, ocr.confidence, matches, roi, stages[key], roi_rect=rect)
             if _rank(r) > _rank(best):
                 best = r
             if level == Level.HIGH:
                 break
+        return best
+
+    def _read(self, card: np.ndarray, right: float, min_score: float,
+              window: tuple[float, float] = (NAME_TOP, NAME_BOTTOM)) -> Identification:
+        rect = name_roi_rect(right, card.shape[1], card.shape[0], window)
+        x0, y0, x1, y1 = rect
+        return self._read_crop(card[y0:y1, x0:x1], rect, min_score)
+
+    def _locate_title(self, card: np.ndarray, min_score: float, clahe: bool = False) -> Identification:
+        """Procura o título nas linhas de texto do topo da carta (Tesseract em modo bloco, psm 6).
+
+        Em tons de cinza simples primeiro: o CLAHE realça a textura da arte logo abaixo do título e, em fotos
+        reais, fez o Tesseract juntar título e arte numa linha de lixo (medido: "Magitek Scythe" só sem CLAHE).
+        """
+        h, w = card.shape[:2]
+        band = card[: int(TITLE_BAND * h)]
+        scale = 1.5
+        gray = cv2.cvtColor(band, cv2.COLOR_BGR2GRAY)
+        gray = cv2.resize(gray, None, fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+        if clahe:
+            gray = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(4, 8)).apply(gray)
+        try:
+            lines = self.ocr.read_lines(gray, psm=6)
+        except OcrError as e:
+            return Identification(Level.NONE, f"Erro no OCR: {e}")
+        best = Identification(Level.NONE, "Nenhuma linha de texto no topo da carta.")
+        best_line = None
+        for ln in lines[:4]:                                   # de cima para baixo
+            text = clean_ocr(ln.text)
+            if len(compact(text)) < 3:
+                continue
+            level, matches = self._match(text, ln.confidence, min_score)
+            x0, y0, x1, y1 = (int(v / scale) for v in ln.box)
+            pad = max(4, (y1 - y0) // 2)
+            rect = (max(0, x0 - pad), max(0, y0 - pad), min(w, x1 + pad), min(band.shape[0], y1 + pad))
+            r = Identification(level, _MESSAGES[level] + " (título localizado pelo OCR)", text, ln.confidence,
+                               matches, card[rect[1]:rect[3], rect[0]:rect[2]], None, roi_rect=rect)
+            if _rank(r) > _rank(best):
+                best, best_line = r, rect
+            if level == Level.HIGH:
+                return best
+        if best_line is not None:                              # releitura da linha escolhida, recortada justa
+            x0, y0, x1, y1 = best_line
+            refined = self._read_crop(card[y0:y1, x0:x1], best_line, min_score)
+            if _rank(refined) > _rank(best):
+                refined.message = refined.message + " (título localizado pelo OCR)"
+                best = refined
         return best
 
 

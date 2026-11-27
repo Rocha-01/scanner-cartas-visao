@@ -74,7 +74,8 @@ def _label_text(c: CardResult) -> str:
 
 def name_roi_corners(card: CardResult) -> np.ndarray:
     """Cantos da faixa do nome no espaço da carta, girados 180° se o nome foi lido com a carta de cabeça para baixo."""
-    x0, y0, x1, y1 = name_roi_rect()
+    ident = card.identification
+    x0, y0, x1, y1 = ident.roi_rect if ident is not None and ident.roi_rect else name_roi_rect()
     pts = np.array([[x0, y0], [x1, y0], [x1, y1], [x0, y1]], np.float32)
     if card.identification is not None and card.identification.upside_down:
         pts = np.array([CARD_W - 1, CARD_H - 1], np.float32) - pts
@@ -122,7 +123,15 @@ def draw_analysis(analysis: FrameAnalysis, params: Params, selected_id: int | No
     size = max(14, round(max(img.shape[:2]) / 55))
     for c in analysis.cards:
         color = SELECTED_COLOR if c.card_id == selected_id else LEVEL_COLORS[c.level]
-        spr = text_sprite(_label_text(c), size, (0, 0, 0), color[::-1])
+        # o rótulo acompanha o tamanho DA CARTA (numa grade de cartas, o tamanho da imagem gerava rótulos maiores que
+        # as cartas, sobrepostos) e é encurtado com "…" se passar da largura da carta
+        card_w = min(np.linalg.norm(c.quad[0] - c.quad[1]), np.linalg.norm(c.quad[1] - c.quad[2]))
+        c_size = int(max(11, min(size, card_w / 14)))
+        text = _label_text(c)
+        spr = text_sprite(text, c_size, (0, 0, 0), color[::-1])
+        while spr[1].shape[1] > card_w * 1.05 and len(text) > 8:
+            text = text[:-4].rstrip(" ·") + "…"
+            spr = text_sprite(text, c_size, (0, 0, 0), color[::-1])
         sh, sw = spr[1].shape[:2]
         tl = c.quad[np.argmin(c.quad.sum(axis=1))]
         y = tl[1] - sh - 6 if tl[1] - sh - 6 > label_min_y else max(float(tl[1]) + 4, label_min_y)

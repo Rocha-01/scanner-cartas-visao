@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.config import SAMPLE_IMAGES, Params
+from src.config import SAMPLE_IMAGES, SAMPLE_SYNTH, Params
 from src.acquisition import load_image
 from src.models.catalog import CardCatalog, CardInfo, Match
 from src.models.identifier import CardIdentifier, Level, classify
@@ -67,29 +67,81 @@ def test_ocr_carta_de_cabeca_para_baixo(catalog, ocr):
 @pytest.mark.ocr
 def test_pipeline_completa_em_amostra(catalog, ocr):
     pipe = ScannerPipeline(catalog=catalog)
-    an = pipe.analyze_image(load_image(SAMPLE_IMAGES / "multiplas_02.jpg"), Params())
+    an = pipe.analyze_image(load_image(SAMPLE_SYNTH / "multiplas_02.jpg"), Params())
     assert len(an.cards) == 3
     assert all(c.level in (Level.HIGH, Level.MEDIUM) for c in an.cards)
 
 
 def test_pipeline_sem_ocr_ainda_detecta(catalog):
     pipe = ScannerPipeline(catalog=catalog, load_resources=False)
-    an = pipe.analyze_image(load_image(SAMPLE_IMAGES / "facil_01.jpg"), Params())
+    an = pipe.analyze_image(load_image(SAMPLE_SYNTH / "facil_01.jpg"), Params())
     assert len(an.cards) == 1 and an.cards[0].identification is None
     assert "indisponível" in an.message
 
 
 def test_pipeline_sem_cartas_mensagem(catalog):
     pipe = ScannerPipeline(catalog=catalog, load_resources=False)
-    an = pipe.analyze_image(load_image(SAMPLE_IMAGES / "negativo_01_mesa_vazia.jpg"), Params())
+    an = pipe.analyze_image(load_image(SAMPLE_SYNTH / "negativo_01_mesa_vazia.jpg"), Params())
     assert an.cards == [] and "Nenhuma carta" in an.message
 
 
 def test_desenho_gera_imagem_do_mesmo_tamanho(catalog):
     from src.visualization import comparison_view, draw_analysis, edges_view, heatmap_view
     pipe = ScannerPipeline(catalog=catalog, load_resources=False)
-    img = load_image(SAMPLE_IMAGES / "multiplas_01.jpg")
+    img = load_image(SAMPLE_SYNTH / "multiplas_01.jpg")
     an = pipe.analyze_image(img, Params())
     for out in (draw_analysis(an, Params()), edges_view(an), heatmap_view(an)):
         assert out.shape == img.shape
     assert comparison_view(an, img).shape[0] == 960
+
+
+# ---------------------------------------------------------------------------------------------------- fotos reais
+def _names(an):
+    return {c.identification.best.matched_name for c in an.cards if c.identification and c.identification.best}
+
+
+@pytest.mark.ocr
+def test_real_grade_de_15_cartas(catalog, ocr):
+    """Grade de cartas digitalizadas: cada carta é encontrada pela hierarquia de contornos e lida pelo título."""
+    pipe = ScannerPipeline(catalog=catalog)
+    an = pipe.analyze_image(load_image(SAMPLE_IMAGES / "91xdX91Fg6L.jpg"), Params())
+    names = _names(an)
+    assert len(an.cards) == 15
+    assert len(names) >= 13
+    assert {"Counterspell", "Opt", "Accursed Witch", "Callaphe, Beloved of the Sea"} <= names
+
+
+@pytest.mark.ocr
+def test_real_foto_de_produto_cartas_sobrepostas(catalog, ocr):
+    pipe = ScannerPipeline(catalog=catalog)
+    an = pipe.analyze_image(load_image(SAMPLE_IMAGES / "91e1eEo2AoL.jpg"), Params())
+    assert _names(an) == {"Magitek Scythe", "Seymour Flux", "Ultimecia, Temporal Threat", "Deadly Embrace",
+                          "Xande, Dark Mage"}
+
+
+@pytest.mark.ocr
+def test_real_carta_antiga_titulo_branco(catalog, ocr):
+    pipe = ScannerPipeline(catalog=catalog)
+    an = pipe.analyze_image(load_image(SAMPLE_IMAGES / "Bee_Sting_card_from_Portal-354x472_large.jpg"), Params())
+    assert _names(an) == {"Bee Sting"}
+
+
+@pytest.mark.ocr
+def test_real_nome_fora_do_catalogo_nao_vira_outra_carta(catalog, ocr):
+    """'Investigador de Segredos' é lido, mas não existe nos dados da Scryfall: nada pode ser exibido como certo."""
+    pipe = ScannerPipeline(catalog=catalog)
+    an = pipe.analyze_image(load_image(SAMPLE_IMAGES / "dfc-1.jpg"), Params())
+    assert len(an.cards) == 1 and _names(an) == set()
+    assert "Investigador de Segredos" in an.cards[0].identification.ocr_text
+
+
+def test_real_baixa_resolucao_nao_inventa_nomes(catalog):
+    """Cartas com ~95 px de largura: detectadas, mas o OCR nem é tentado (nome com ~5 px)."""
+    pipe = ScannerPipeline(catalog=catalog, load_resources=False)
+    an = pipe.analyze_image(load_image(SAMPLE_IMAGES / "images (1).jpg"), Params())
+    assert len(an.cards) >= 8 and _names(an) == set()
+
+
+def test_catalogo_indexa_cada_face_de_carta_dupla(catalog):
+    m = catalog.search("Accursed Witch")[0]
+    assert m.exact and m.matched_name == "Accursed Witch" and "//" in m.card.name_en

@@ -1,103 +1,225 @@
 {
-  "imagens": {
+  "reais": {
+    "legiveis": {
+      "imagens": 4,
+      "cartas": 22,
+      "certas": 20,
+      "erradas": 0,
+      "precisao": 1.0,
+      "revocacao": 0.9090909090909091,
+      "f1": 0.9523809523809523,
+      "ms_mediana": 7681
+    },
+    "todas": {
+      "imagens": 7,
+      "cartas": 55,
+      "certas": 21,
+      "erradas": 0,
+      "precisao": 1.0,
+      "revocacao": 0.38181818181818183,
+      "f1": 0.5526315789473685,
+      "ms_mediana": 6228
+    },
+    "por_imagem": [
+      {
+        "arquivo": "91xdX91Fg6L.jpg",
+        "descricao": "grade de 15 cartas digitalizadas, alta resolução (2012x1668)",
+        "resolucao": "2012x1668",
+        "baixa_resolucao": false,
+        "cartas_esperadas": 15,
+        "cartas_detectadas": 15,
+        "identificadas_certas": 14,
+        "identificacoes_erradas": 0,
+        "erradas": "",
+        "nao_identificadas": "Blightcaster",
+        "fora_do_catalogo": "",
+        "ms": 11681
+      },
+      {
+        "arquivo": "91e1eEo2AoL.jpg",
+        "descricao": "foto de produto: 5 cartas em pé, parcialmente sobrepostas, fundo de tecido (2560x2560)",
+        "resolucao": "2560x2560",
+        "baixa_resolucao": false,
+        "cartas_esperadas": 5,
+        "cartas_detectadas": 5,
+        "identificadas_certas": 5,
+        "identificacoes_erradas": 0,
+        "erradas": "",
+        "nao_identificadas": "",
+        "fora_do_catalogo": "",
+        "ms": 4362
+      },
+      {
+        "arquivo": "Bee_Sting_card_from_Portal-354x472_large.jpg",
+        "descricao": "carta antiga (Portal, 1997) escaneada, título branco sobre verde, baixa resolução (354x472)",
+        "resolucao": "354x472",
+        "baixa_resolucao": false,
+        "cartas_esperadas": 1,
+        "cartas_detectadas": 1,
+        "identificadas_certas": 1,
+        "identificacoes_erradas": 0,
+        "erradas": "",
+        "nao_identificadas": "",
+        "fora_do_catalogo": "",
+        "ms": 6228
+      },
+      {
+        "arquivo": "dfc-1.jpg",
+        "descricao": "carta em português (face frontal de carta de duas faces); nome ausente nos dados da Scryfall",
+        "resolucao": "599x837",
+        "baixa_resolucao": false,
+        "cartas_esperadas": 1,
+        "cartas_detectadas": 1,
+        "identificadas_certas": 0,
+        "identificacoes_erradas": 0,
+        "erradas": "",
+        "nao_identificadas": "Investigador de Segredos",
+        "fora_do_catalogo": "Investigador de Segredos",
+        "ms": 9134
+      },
+      {
+        "arquivo": "images (1).jpg",
+        "descricao": "mesma grade de 15 cartas em baixa resolução (491x407): cartas com ~95 px de largura",
+        "resolucao": "491x407",
+        "baixa_resolucao": true,
+        "cartas_esperadas": 15,
+        "cartas_detectadas": 10,
+        "identificadas_certas": 0,
+        "identificacoes_erradas": 0,
+        "erradas": "",
+        "nao_identificadas": "Sangromancer; Archetype of Imagination; Plaguecrafter; Accursed Witch; Bitterheart Witch; Callaphe, Beloved of the Sea; Forgeborn Oreads; Blightcaster; River's Rebuke; Painful Truths; Counterspell; Negate; Opt; Thirst for Meaning; Rakdos Charm",
+        "fora_do_catalogo": "",
+        "ms": 26
+      },
+      {
+        "arquivo": "images (2).jpg",
+        "descricao": "grade de 15 cartas em baixa resolução (485x412)",
+        "resolucao": "485x412",
+        "baixa_resolucao": true,
+        "cartas_esperadas": 15,
+        "cartas_detectadas": 1,
+        "identificadas_certas": 0,
+        "identificacoes_erradas": 0,
+        "erradas": "",
+        "nao_identificadas": "Josu Vess, Lich Knight; Liliana's Devotee; Narfi, Betrayer King; Organ Hoarder; Vizier of the Scorpion; Army of the Damned; Dark Salvation; Enter the God-Eternals; Necrotic Hex; Victimize; Lazotep Plating; Negate; Village Rites; Wand of Orcus; Arcane Signet",
+        "fora_do_catalogo": "",
+        "ms": 6858
+      },
+      {
+        "arquivo": "images.jpg",
+        "descricao": "cartas em português abertas em leque, sobrepostas, baixa resolução (447x447); só os nomes legíveis a olho",
+        "resolucao": "447x447",
+        "baixa_resolucao": true,
+        "cartas_esperadas": 3,
+        "cartas_detectadas": 1,
+        "identificadas_certas": 1,
+        "identificacoes_erradas": 0,
+        "erradas": "",
+        "nao_identificadas": "Mago Ponderado; Financiador Exigente",
+        "fora_do_catalogo": "",
+        "ms": 5867
+      }
+    ]
+  },
+  "sinteticas": {
     "imagens": 30,
     "cartas_verdade": 35,
-    "detectadas_corretas": 31,
-    "falsos_positivos": 1,
-    "falsos_negativos": 4,
-    "precisao": 0.96875,
-    "revocacao": 0.8857142857142857,
-    "f1": 0.9253731343283582,
-    "iou_medio": 0.9664193548387097,
-    "cer_medio": 0.08164516129032258,
-    "leitura_exata_pct": 83.87096774193549,
-    "acuracia_top1_pct": 93.54838709677419,
-    "cobertura_pct": 93.54838709677419,
+    "detectadas_corretas": 33,
+    "falsos_positivos": 2,
+    "falsos_negativos": 2,
+    "precisao": 0.9428571428571428,
+    "revocacao": 0.9428571428571428,
+    "f1": 0.9428571428571428,
+    "iou_medio": 0.9683030303030303,
+    "cer_medio": 0.05769696969696969,
+    "leitura_exata_pct": 84.84848484848484,
+    "acuracia_top1_pct": 96.96969696969697,
+    "cobertura_pct": 96.96969696969697,
     "identificacoes_erradas": 0,
     "ms_por_etapa": {
-      "redimensionar": 1.3,
-      "cinza+clahe+blur": 0.7,
-      "canny+morfologia": 1.1,
-      "contornos": 3.8,
-      "perspectiva+ocr": 761.2,
-      "total": 768.7
+      "redimensionar": 0.9,
+      "cinza+clahe+blur": 0.6,
+      "canny+morfologia": 0.8,
+      "contornos": 20.6,
+      "perspectiva+ocr": 1817.5,
+      "total": 1841.2
     },
-    "ms_total_mediana": 352.1,
-    "ocr_ms_por_carta": 659.1
+    "ms_total_mediana": 402.8,
+    "ocr_ms_por_carta": 1252.6
   },
   "video": {
     "quadros": 120,
     "revocacao_por_quadro": 1.0,
     "trocas_de_id": 0,
     "trilhas_com_nome_correto": "3/3",
-    "ms_por_quadro_medio": 55.1,
-    "ms_por_quadro_mediana": 7.2,
-    "fps_processamento": 138.2
+    "ms_por_quadro_medio": 90.1,
+    "ms_por_quadro_mediana": 11.4,
+    "fps_processamento": 88.1
   },
   "varredura": [
     {
       "config": "padrão (blur 5, Canny 40/140)",
-      "precisao": 0.96875,
-      "revocacao": 0.8857142857142857,
-      "f1": 0.9253731343283582,
-      "iou": 0.9664193548387097,
-      "ms": 6.4
+      "precisao": 0.9428571428571428,
+      "revocacao": 0.9428571428571428,
+      "f1": 0.9428571428571428,
+      "iou": 0.9683030303030303,
+      "ms": 24.4
     },
     {
       "config": "sem blur (kernel 1)",
-      "precisao": 0.9523809523809523,
-      "revocacao": 0.5714285714285714,
-      "f1": 0.7142857142857142,
-      "iou": 0.96105,
-      "ms": 5.7
+      "precisao": 1.0,
+      "revocacao": 0.8857142857142857,
+      "f1": 0.9393939393939393,
+      "iou": 0.9694516129032258,
+      "ms": 24.5
     },
     {
       "config": "blur forte (kernel 15)",
-      "precisao": 0.967741935483871,
-      "revocacao": 0.8571428571428571,
-      "f1": 0.909090909090909,
-      "iou": 0.9240999999999999,
-      "ms": 5.7
+      "precisao": 0.96875,
+      "revocacao": 0.8857142857142857,
+      "f1": 0.9253731343283582,
+      "iou": 0.9676451612903226,
+      "ms": 24.1
     },
     {
       "config": "Canny sensível (10/40)",
-      "precisao": 0.9047619047619048,
-      "revocacao": 0.5428571428571428,
-      "f1": 0.6785714285714285,
-      "iou": 0.9587368421052632,
-      "ms": 5.8
+      "precisao": 0.9393939393939394,
+      "revocacao": 0.8857142857142857,
+      "f1": 0.9117647058823529,
+      "iou": 0.9711935483870967,
+      "ms": 14.6
     },
     {
       "config": "Canny rígido (150/300)",
-      "precisao": 1.0,
-      "revocacao": 0.9428571428571428,
-      "f1": 0.9705882352941176,
-      "iou": 0.9082727272727272,
-      "ms": 5.3
+      "precisao": 0.8888888888888888,
+      "revocacao": 0.9142857142857143,
+      "f1": 0.9014084507042254,
+      "iou": 0.928375,
+      "ms": 24.0
     },
     {
       "config": "sem CLAHE (clip 0.1)",
-      "precisao": 0.96875,
-      "revocacao": 0.8857142857142857,
-      "f1": 0.9253731343283582,
-      "iou": 0.9749354838709677,
-      "ms": 4.7
+      "precisao": 0.9705882352941176,
+      "revocacao": 0.9428571428571428,
+      "f1": 0.9565217391304348,
+      "iou": 0.9744545454545454,
+      "ms": 24.6
     },
     {
       "config": "sem morfologia (kernel 1)",
-      "precisao": 0.96875,
-      "revocacao": 0.8857142857142857,
-      "f1": 0.9253731343283582,
-      "iou": 0.9573225806451613,
-      "ms": 4.6
+      "precisao": 0.9142857142857143,
+      "revocacao": 0.9142857142857143,
+      "f1": 0.9142857142857143,
+      "iou": 0.97178125,
+      "ms": 58.2
     },
     {
       "config": "tolerância proporção 5%",
-      "precisao": 0.9629629629629629,
-      "revocacao": 0.7428571428571429,
-      "f1": 0.8387096774193549,
-      "iou": 0.9651153846153846,
-      "ms": 5.1
+      "precisao": 0.9655172413793104,
+      "revocacao": 0.8,
+      "f1": 0.8750000000000001,
+      "iou": 0.9680714285714285,
+      "ms": 24.5
     }
   ]
 }

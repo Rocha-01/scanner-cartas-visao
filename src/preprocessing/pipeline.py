@@ -44,6 +44,11 @@ class PreprocessResult:
             self._alt_mask = _close(cv2.Canny(thr, 50, 150), p.morph_kernel)
         return self._alt_mask
 
+    def light_mask(self) -> np.ndarray:
+        """Bordas do Canny só levemente dilatadas (3x3). Em cartas reais, com muita textura, a morfologia forte
+        preenche a carta inteira e une cartas vizinhas; aqui o contorno fino de cada carta continua fechado."""
+        return cv2.dilate(self.edges, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)), iterations=1)
+
     def to_original(self, pts: np.ndarray) -> np.ndarray:
         """Mapeia pontos do espaço de trabalho para a imagem original."""
         return np.asarray(pts, np.float32) / self.scale

@@ -39,16 +39,30 @@ na interface (modos *Bordas* e *Comparação*).
 
 ## 4. Método de visão computacional
 ### 4.1 Detecção das cartas — `src/models/card_detector.py`
-1. `cv2.findContours(RETR_EXTERNAL)` na máscara: só os contornos mais externos (ignora a arte e o texto internos).
-2. Descarta contornos menores que a área mínima (`min_area_pct`) e o que ocupa a imagem inteira.
+1. **Três máscaras**, todas geradas no pré-processamento: (a) Canny + morfologia forte — fecha falhas no contorno;
+   (b) **bordas finas** — Canny só levemente dilatado (3×3); (c) limiarização adaptativa — pouco contraste e
+   desfoque. A (b) foi criada para fotos reais: numa grade de cartas digitalizadas a morfologia forte "preenche" as
+   cartas (muita textura) e une as vizinhas num bloco só, enquanto o contorno fino de cada carta continua fechado
+   (ver `docs/capturas/etapas_pipeline_real.jpg`, painel 4).
+2. `cv2.findContours(RETR_CCOMP)` em cada máscara: **todos** os contornos, inclusive os internos, sabendo quais são
+   externos. Descarta os menores que a área mínima (`min_area_pct`) e o que ocupa a imagem inteira.
 3. `approxPolyDP` com tolerância crescente (2 % a 5 % do perímetro) até obter **4 vértices convexos**; se não der
    (cantos arredondados), usa o retângulo de área mínima desde que o contorno o preencha em ≥ 88 %.
 4. Aceita o quadrilátero se a razão lado menor / lado maior estiver a até `max_aspect_error` (20 %) de
    63/88 = 0,716. Isso rejeita objetos quadrados, folhas de papel, celulares etc.
 5. **Separação de cartas unidas:** se um contorno grande falha nos testes, ele é preenchido e erodido com raios
    crescentes (4 a 25 px) até se dividir; cada parte é dilatada de volta com o mesmo elemento estruturante
-   (limitada à máscara original) e testada de novo. Resolveu 2 cartas perdidas em `multiplas_04.jpg`.
-6. Os cantos são convertidos do espaço de trabalho para a imagem original (divisão pela escala).
+   (limitada à máscara original) e testada de novo. Só para contornos externos. Resolveu 2 cartas perdidas em
+   `multiplas_04.jpg` e 4 das 5 cartas sobrepostas da foto de produto real.
+6. **Seleção entre os candidatos das três máscaras** (`_select`):
+   - *grupo*: um quadrilátero que contém candidatos separados entre si, de tamanhos parecidos, que juntos cobrem
+     ≥ 80 % dele (ou 3 ou mais) é um grupo de cartas, não uma carta — a grade inteira e duas cartas encostadas (que
+     juntas têm quase a proporção de uma carta deitada) são descartadas. A caixa da arte e a caixa de texto de UMA
+     carta também são retângulos separados, mas cobrem só ~65 % dela;
+   - *duplicatas aninhadas*: a borda e a moldura interna da mesma carta são ambas 63:88 — fica a maior (a borda);
+     entre quase-duplicatas (< 15 % de diferença de área, mesma carta vista por máscaras diferentes) fica a de melhor
+     forma, porque a maior pode incluir a sombra.
+7. Os cantos são convertidos do espaço de trabalho para a imagem original (divisão pela escala).
 
 Saída por carta: 4 cantos, fração de área, erro de proporção, preenchimento (`fill`), score geométrico, ângulo.
 
@@ -59,8 +73,22 @@ do superior-esquerdo; se a carta estiver deitada a ordem é girada 90°) para o 
 elementos da carta de volta na imagem (a faixa do nome desenhada na tela).
 
 ### 4.3 Região de interesse e OCR — `src/models/identifier.py`, `src/preprocessing/ocr_prep.py`
-A faixa do nome fica em x ∈ [5,5 %; 80 %] e y ∈ [4,7 %; 10 %] da carta corrigida (medido em cartas reais no
-JARVIS-MTG; o limite direito exclui o custo de mana). Um 2º recorte até 70 % é tentado se o 1º falhar.
+Em fotos reais o contorno escolhido nem sempre é a borda exata da carta (pode ser a moldura interna, incluir a
+margem do escaneamento ou cortar o topo), então a faixa do nome é procurada em várias tentativas, da mais barata
+para a mais cara, parando na primeira leitura ALTA:
+
+1. faixa fixa x ∈ [5,5 %; 80 %], y ∈ [4,7 %; 10 %] da carta corrigida (medida no JARVIS-MTG; o limite direito
+   exclui o custo de mana);
+2. **título localizado pelo OCR**: o Tesseract em modo bloco (`--psm 6`) lê os 20 % superiores da carta e devolve
+   cada linha com sua caixa; as linhas são testadas de cima para baixo no catálogo e a melhor é relida, recortada
+   justa. Primeiro em tons de cinza simples — com CLAHE, a textura da arte logo abaixo do título se misturava a ele
+   (medido: "Magitek Scythe" só foi lido sem CLAHE) —, e com CLAHE como tentativa posterior;
+3. três janelas verticais alternativas (y ∈ [1,7; 7 %], [7,7; 13 %], [0; 10 %]);
+4. faixa mais estreita (até 70 % da largura);
+5. as tentativas 1–2 com a carta girada 180°.
+
+Cartas com menos de 120 px de largura na imagem não passam pelo OCR (o nome teria ~5 px de altura e só geraria
+lixo). Numa imagem com várias cartas, o OCR roda em paralelo (4 processos do Tesseract).
 
 Pré-processamento da ROI:
 1. ampliação para ~110 px de altura (o Tesseract funciona melhor com letras de 30–40 px);
@@ -68,14 +96,20 @@ Pré-processamento da ROI:
 3. CLAHE e inversão automática se o texto for claro sobre fundo escuro;
 4. nitidez (*unsharp mask*) e **limiarização adaptativa** gaussiana;
 5. remoção dos componentes conectados que tocam a borda (restos da moldura, não letras);
-6. margem branca de 20 px.
+6. margem branca de 20 px;
+7. variação **"branco"** — segmentação por cor no HSV (brilho > 170 e saturação < 70) para títulos em letras brancas
+   sobre fundo colorido e texturizado (cartas antigas, molduras escuras). A limiarização em tons de cinza não separa
+   o branco da textura verde do *Bee Sting* (1997); o critério de cor separa (lido "Bee Sting", confiança 88).
 
 Tesseract com `--psm 7` (uma linha) e idiomas `eng+por`, saída TSV (texto e confiança 0–100 por palavra).
 Se a leitura não for boa, repete com a carta girada 180° (carta de cabeça para baixo).
 
 ### 4.4 Busca no catálogo — `src/models/catalog.py`
 - Normalização: minúsculas, sem acentos e só letras/dígitos ("Anel Solar" = "anelsolar").
-- Exato: dicionário com os 60 mil nomes (34.990 em inglês + 25.103 em português).
+- Exato: dicionário com os 60 mil nomes (34.990 em inglês + 25.103 em português) **e cada face das cartas duplas**
+  ("Accursed Witch // Infectious Curse" também é indexada como "Accursed Witch" e "Infectious Curse": a carta física
+  mostra só a face). Em empate, o nome completo de uma carta vem antes da face de outra (*Lightning Bolt* ×
+  *Emeritus of Conflict // Lightning Bolt*).
 - Aproximado: pré-seleção dos 150 nomes com mais **trigramas** em comum e ordenação por
   `difflib.SequenceMatcher.ratio()` (0–1).
 - Prefixos: se o OCR juntar ao nome lixo do custo de mana ("Counterspell 7 UU"), tenta "Counterspell 7" e
@@ -88,12 +122,12 @@ Se a leitura não for boa, repete com a carta girada 180° (carta de cabeça par
 |---|---|---|
 | ALTA | nome exato no catálogo e confiança do OCR ≥ 60 | verde, nome exibido |
 | MÉDIA | nome exato com OCR fraco; ou similaridade ≥ 0,85 com folga ≥ 0,08 para o 2º; ou ≥ limiar com folga ≥ 0,12 | amarelo, "confira" |
-| BAIXA | candidatos fracos/ambíguos, ou texto aproximado com menos de 5 caracteres | laranja, **não identificada** |
+| BAIXA | candidatos fracos/ambíguos; texto aproximado com menos de 6 letras; nome exato com menos de 6 letras e OCR inseguro | laranja, **não identificada** |
 | NENHUMA | nada legível, OCR desligado ou indisponível | azul |
 
-A regra dos 5 caracteres foi criada depois de um erro real no vídeo: uma carta entrando pela borda foi lida como
-"mm o" e casou com a carta "Mó" (similaridade 0,80). No vídeo, o OCR também não roda enquanto a carta toca a borda
-do quadro.
+As regras de nomes curtos vieram de erros reais: no vídeo, uma carta entrando pela borda foi lida como "mm o" e
+casou com "Mó"; nas fotos reais, lixo do OCR casou com "Exaustão" ("E. x STO"), "Fardo" (carta de 95 px) e com a
+face "Lead" ("LE ad"). No vídeo, o OCR também não roda enquanto a carta toca a borda do quadro.
 
 **Rastreamento (vídeo)** — `src/models/tracker.py`: associação gulosa pela IoU entre os quadriláteros (≥ 0,3);
 trilhas sem detecção por 8 quadros são removidas; os cantos são realinhados (evita "pulo" quando a carta gira) e

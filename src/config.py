@@ -7,7 +7,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA_SAMPLES = ROOT / "data_samples"
-SAMPLE_IMAGES = DATA_SAMPLES / "imagens"
+SAMPLE_IMAGES = DATA_SAMPLES / "imagens"          # fotos REAIS de cartas (conjunto principal)
+SAMPLE_SYNTH = DATA_SAMPLES / "sinteticas"        # cenas geradas por código, com a posição exata de cada carta
 SAMPLE_VIDEOS = DATA_SAMPLES / "video"
 CATALOG_FILE = DATA_SAMPLES / "catalogo_cartas.csv.gz"
 RESULTS_DIR = ROOT / "results"

@@ -1,136 +1,140 @@
 # Avaliação e métricas
 
-Os números abaixo foram gerados por `python tools/avaliar.py` em 2026-11-26 (ambiente do README). O relatório
-completo, com todos os casos, está em [../results/relatorio_metricas.md](../results/relatorio_metricas.md); os
-dados por carta em [../results/metricas_imagens.csv](../results/metricas_imagens.csv) e as imagens anotadas em
-`results/saidas/`.
+Números gerados por `python tools/avaliar.py` em 2026-11-27 (ambiente do README). Relatório completo em
+[../results/relatorio_metricas.md](../results/relatorio_metricas.md); dados em
+[../results/metricas_reais.csv](../results/metricas_reais.csv) e
+[../results/metricas_sinteticas.csv](../results/metricas_sinteticas.csv); imagens anotadas em `results/saidas_reais/`
+e `results/saidas_sinteticas/`.
 
-## Conjunto de teste
+A avaliação tem dois conjuntos com papéis diferentes:
 
-Gerado por `tools/gerar_amostras.py` (determinístico, sementes fixas). Cada imagem tem a **verdade de referência**
-em `data_samples/imagens/verdade.json`: os 4 cantos exatos e o nome de cada carta.
-
-| Categoria | Imagens | Cartas | O que testa |
+| Conjunto | Pasta | O que mede | Verdade de referência |
 |---|---|---|---|
-| fácil | 8 | 8 | carta frontal, rotação ≤ 10° |
-| perspectiva/rotação | 6 | 6 | rotação até 40°, topo 5–14 % mais estreito, 1 de cabeça para baixo, fundos madeira/feltro |
-| difícil | 4 | 4 | desfoque σ = 2,2; ruído σ = 14; gradiente de luz 60 %; combinação |
-| várias cartas | 4 | 10 | 2 ou 3 cartas, próximas |
-| limites | 6 | 7 | **falha esperada**: carta pequena (1,7 % da imagem), desfoque σ = 5, cartas encostadas, fundo preto, perspectiva extrema, reflexo no nome |
-| negativo | 2 | 0 | mesa vazia; objeto quadrado claro (não tem proporção de carta) |
-| **vídeo** | 120 quadros | 3 | carta deslizando e girando, carta girando 90°, carta entrando pela borda |
+| **Fotos reais** (principal) | `data_samples/imagens/` | se o sistema funciona com cartas de verdade | nomes das cartas em cada foto (`verdade_reais.json`, conferidos no catálogo) |
+| Cenas sintéticas | `data_samples/sinteticas/` | precisão da localização (IoU) e casos-limite controlados | os 4 cantos exatos e o nome de cada carta (`verdade.json`) |
 
-Nomes: 20 em inglês e 20 em português sorteados do catálogo (só letras, 4–22 caracteres).
+Anotar à mão os 4 cantos de 55 cartas reais seria impreciso; por isso a localização é medida nas cenas sintéticas e
+a identificação é medida principalmente nas fotos reais.
 
-## Métricas escolhidas
+## 1. Fotos reais
 
-| Tipo | Métrica | Definição |
+| Arquivo | Conteúdo | Resolução | Cartas |
+|---|---|---|---|
+| `91xdX91Fg6L.jpg` | grade de 15 cartas digitalizadas, lado a lado | 2012×1668 | 15 |
+| `91e1eEo2AoL.jpg` | foto de produto: 5 cartas em pé, sobrepostas, fundo de tecido | 2560×2560 | 5 |
+| `Bee_Sting_...jpg` | carta antiga (1997), título branco sobre verde, com margem | 354×472 | 1 |
+| `dfc-1.jpg` | carta em português (face de carta dupla), imagem = a carta | 599×837 | 1 |
+| `images (1).jpg` | a mesma grade de 15, em miniatura | 491×407 | 15 |
+| `images (2).jpg` | outra grade de 15, em miniatura | 485×412 | 15 |
+| `images.jpg` | cartas em português abertas em leque, miniatura | 447×447 | 3 legíveis a olho |
+
+**Métrica:** uma carta conta como *certa* se o nome exibido com nível ALTA ou MÉDIA é a carta da verdade de referência;
+*errada* se é exibido (ALTA/MÉDIA) um nome que não está na foto. Precisão = certas / (certas + erradas);
+revocação = certas / cartas esperadas.
+
+| Conjunto | Imagens | Cartas | Certas | Erradas | Precisão | Revocação | F1 |
+|---|---|---|---|---|---|---|---|
+| **Resolução suficiente** | 4 | 22 | **20** | **0** | **1,000** | **0,909** | **0,952** |
+| Todas (com as 3 miniaturas) | 7 | 55 | 21 | 0 | 1,000 | 0,382 | 0,553 |
+
+| Arquivo | Detectadas | Certas | Não identificadas | Tempo |
+|---|---|---|---|---|
+| grade 15 cartas | 15 / 15 | 14 | Blightcaster (contorno pegou só arte + texto → BAIXA) | ≈ 12 s |
+| foto de produto | 5 / 5 | 5 | — | ≈ 4,5 s |
+| Bee Sting | 1 / 1 | 1 (MÉDIA) | — | ≈ 6 s |
+| Investigador de Segredos | 1 / 1 | 0 | lido corretamente pelo OCR, mas **ausente do catálogo** (Scryfall não tem esse nome PT) | ≈ 9 s |
+| miniaturas (3 imagens) | 12 | 1 | cartas com ~95 px: OCR não é tentado (nome com ~5 px) | < 7 s |
+
+### Antes × depois (mesmas fotos reais)
+
+Medições nas 4 fotos legíveis (22 cartas), em ordem:
+
+| Passo | Contornos | Certas | Erradas |
+|---|---|---|---|
+| Versão anterior (ajustada só nas cenas sintéticas) | 4 (a grade inteira e a foto inteira viravam "uma carta") | **0** | 0 |
+| + hierarquia de contornos, máscara de bordas finas, faces de cartas duplas no catálogo, título localizado pelo OCR | 22 | 18 | 1 (Bee Sting → *"Exaustão"*) |
+| + título em tons de cinza antes do CLAHE, 3 janelas verticais, nomes curtos mais rígidos, OCR em paralelo | 22 | 19 | 1 (*"LE ad"* → face *"Lead"*) |
+| + títulos brancos por segmentação HSV, face × nome completo no catálogo | 22 | **20** | **0** |
+
+Nas miniaturas, a versão intermediária também exibiu *"Fardo"* para uma carta de ~95 px; a regra de tamanho mínimo
+(OCR só em cartas com ≥ 120 px de largura) eliminou esse tipo de erro.
+
+## 2. Cenas sintéticas (posição exata conhecida)
+
+30 imagens (35 cartas) em 6 categorias: fácil, perspectiva/rotação, difícil (desfoque, ruído, luz), várias cartas,
+**limites** (casos em que se espera falha) e negativos (sem carta); e um vídeo de 120 quadros com 3 cartas.
+
+| Métrica | Antes | Agora |
 |---|---|---|
-| Qualidade — detecção | **Precisão, revocação, F1** | associação gulosa predição↔verdade com **IoU ≥ 0,5** entre os quadriláteros (`cv2.intersectConvexConvex`) |
-| Qualidade — localização | **IoU médio** | média do IoU das detecções corretas (quão justo é o contorno) |
-| Qualidade — OCR | **CER** | distância de Levenshtein / nº de caracteres do nome verdadeiro, após normalizar caixa e acentos |
-| Qualidade — identificação | **Acurácia top-1** | % de cartas detectadas cujo 1º candidato (ALTA/MÉDIA) é a carta certa |
-| Qualidade — segurança | **Identificações erradas exibidas** | cartas mostradas como ALTA/MÉDIA com o nome errado (o erro mais grave para o usuário) |
-| Qualidade — vídeo | revocação por quadro, **trocas de ID**, nome correto por trilha | só quadros em que a carta está inteira na imagem |
-| Desempenho | **ms por etapa**, ms por imagem, ms de OCR por carta, **quadros/s** | `time.perf_counter()` |
+| Detecção — precisão / revocação / F1 (IoU ≥ 0,5) | 0,969 / 0,886 / 0,925 | **0,943 / 0,943 / 0,943** |
+| Falsos positivos / falsos negativos | 1 / 4 | 2 / 2 |
+| IoU médio das detecções corretas | 0,966 | 0,968 |
+| OCR — CER médio | 0,075 | 0,058 |
+| Identificação — acurácia top-1 | 93,5 % | 97,0 % |
+| Identificações erradas exibidas como ALTA/MÉDIA | 0 | **0** |
+| Vídeo — revocação por quadro / trocas de ID / nomes corretos | 1,000 / 0 / 3 de 3 | 1,000 / 0 / 3 de 3 |
 
-## Resultados — imagens
+Casos-limite resolvidos pelas melhorias feitas para as fotos reais: **cartas encostadas** (antes viravam "uma carta
+deitada"; agora a regra de grupo descarta o contorno conjunto e cada carta é achada) e **fundo escuro** (antes a
+faixa do nome saía deslocada; agora o título é localizado pelo OCR e a carta é identificada como ALTA).
+Continuam falhando, como esperado: carta pequena (1,7 % da imagem), desfoque extremo e perspectiva extrema.
 
-| Métrica | Valor |
+| Categoria | TP | FP | FN | Acurácia top-1 |
+|---|---|---|---|---|
+| fácil | 8 | 0 | 0 | 100 % |
+| perspectiva/rotação | 6 | 0 | 0 | 100 % |
+| difícil | 4 | 0 | 0 | 100 % |
+| várias cartas | 10 | 0 | 0 | 100 % |
+| limites | 5 | 2 | 2 | 80 % |
+| negativo | 0 | 0 | 0 | — |
+
+## 3. Desempenho
+
+| Medida | Valor |
 |---|---|
-| Detecção — precisão / revocação / F1 | **0,969 / 0,886 / 0,925** |
-| Falsos positivos / falsos negativos | 1 / 4 (todos na categoria *limites*) |
-| IoU médio | 0,966 |
-| CER médio | 0,075 |
-| Nomes lidos sem nenhum erro | 83,9 % |
-| Acurácia top-1 | 93,5 % (29 de 31 cartas detectadas) |
-| Identificações erradas exibidas como ALTA/MÉDIA | **0** |
-| Tempo por imagem — mediana | 369 ms |
-| OCR + busca por carta — média | 673 ms |
+| Pré-processamento (redimensionar + cinza + CLAHE + blur + Canny + morfologia) | ≈ 2,5 ms |
+| Busca de contornos (3 máscaras + seleção) | ≈ 20 ms (era ≈ 4 ms com 1 máscara) |
+| OCR por carta (até 9 tentativas, para no primeiro ALTA) | ≈ 0,3–1,5 s; média 1,25 s nas sintéticas |
+| Imagem com 5 / 15 cartas reais (OCR de 4 cartas em paralelo) | ≈ 4,5 s / ≈ 12 s |
+| Vídeo — mediana por quadro | ≈ 11 ms (≈ 88 quadros/s de processamento) |
+| Modo ao vivo (com painel) | ≈ 19 ms por quadro; OCR em segundo plano |
 
-| Categoria | Acertos de detecção | FP | FN | Acurácia top-1 | CER médio |
-|---|---|---|---|---|---|
-| fácil | 8/8 | 0 | 0 | 100 % | 0,000 |
-| perspectiva/rotação | 6/6 | 0 | 0 | 100 % | 0,000 |
-| difícil | 4/4 | 0 | 0 | 100 % | 0,033 |
-| várias cartas | 10/10 | 0 | 0 | 100 % | 0,005 |
-| limites | 3/7 | 1 | 4 | 33 % | 0,715 |
-| negativo | — | 0 | 0 | — | — |
+A mudança para fotos reais deixou o OCR mais caro por carta (mais tentativas quando a primeira falha). Duas medidas
+compensam: as cartas são lidas em paralelo (4 processos do Tesseract) e a busca para no primeiro resultado ALTA — na
+foto de produto o tempo caiu de 11,6 s para 4,5 s depois dessas duas medidas.
 
-Tempo médio por etapa (ms): redimensionar 1,3 · cinza+CLAHE+blur 0,8 · Canny+morfologia 1,3 · contornos 3,7 ·
-perspectiva+OCR 774. **A detecção inteira custa ~7 ms; o OCR é > 99 % do tempo.**
-
-## Resultados — vídeo (120 quadros, 960×540)
-
-| Métrica | Valor |
-|---|---|
-| Revocação por quadro (cartas inteiras) | 1,000 (0,996 antes da correção da ordem dos cantos) |
-| Trocas de ID | 0 |
-| Trilhas com o nome correto no fim | 3 de 3 |
-| Tempo por quadro — mediana / média | 6,4 ms / 52,7 ms |
-| Taxa de processamento (mediana) | ≈ 156 quadros/s |
-
-A média é maior que a mediana porque, nos poucos quadros em que o OCR roda, o quadro leva 0,5–1 s. Na interface,
-com o desenho e a exibição, a taxa observada foi de ~16 quadros/s (limitada pelo FPS do vídeo, 20).
-
-## Modo ao vivo (`camera.py`)
-
-| Medida | Valor | Como |
-|---|---|---|
-| Tempo por quadro (análise + desenho + painel), mediana | 18,7 ms | vídeo de demonstração como câmera simulada, 110 quadros |
-| Pior quadro | ~70 ms | idem — antes do OCR em segundo plano, o quadro com OCR levava 0,5–1 s |
-| Cartas identificadas no inventário | 3 de 3, todas ALTA | idem |
-| Webcam real 1280×720 | 32 quadros/s | 90 quadros; câmera tampada/sem luz (aviso "imagem escura" exibido) |
-
-Evolução da taxa de quadros durante o desenvolvimento: 9 qps (texto desenhado no quadro inteiro pelo Pillow) →
-16 qps limitados pelo vídeo de 20 qps, ~50 qps de capacidade (texto em sprites com cache).
-
-## Varredura de parâmetros (efeito do pré-processamento na detecção, OCR desligado)
+## 4. Varredura de parâmetros (detecção, cenas sintéticas, OCR desligado)
 
 | Configuração | Precisão | Revocação | F1 | IoU médio |
 |---|---|---|---|---|
-| **padrão** (blur 5, Canny 40/140, CLAHE 2, morfologia 5) | 0,969 | 0,886 | 0,925 | 0,966 |
-| sem blur (kernel 1) | 0,952 | **0,571** | 0,714 | 0,961 |
-| blur forte (kernel 15) | 0,968 | 0,857 | 0,909 | 0,924 |
-| Canny sensível (10/40) | 0,905 | **0,543** | 0,679 | 0,959 |
-| Canny rígido (150/300) | 1,000 | 0,943 | **0,971** | **0,908** |
-| sem CLAHE | 0,969 | 0,886 | 0,925 | 0,975 |
-| sem morfologia | 0,969 | 0,886 | 0,925 | 0,957 |
-| tolerância de proporção 5 % | 0,963 | 0,743 | 0,839 | 0,965 |
+| **padrão** (blur 5, Canny 40/140, CLAHE 2, morfologia 5) | 0,943 | 0,943 | 0,943 | 0,968 |
+| sem blur (kernel 1) | 1,000 | 0,886 | 0,939 | 0,969 |
+| Canny sensível (10/40) | 0,939 | 0,886 | 0,912 | 0,971 |
+| Canny rígido (150/300) | 0,889 | 0,914 | 0,901 | 0,928 |
+| sem CLAHE | 0,971 | 0,943 | 0,957 | 0,974 |
+| sem morfologia (kernel 1) | 0,914 | 0,914 | 0,914 | 0,972 |
+| tolerância de proporção 5 % | 0,966 | 0,800 | 0,875 | 0,968 |
 
-Leitura:
-- **O filtro gaussiano é a operação mais importante**: sem ele a textura da mesa gera bordas que se unem ao contorno
-  das cartas e a revocação cai 31 pontos. Blur excessivo arredonda os cantos e reduz o IoU.
-- **Canny sensível** tem o mesmo problema (bordas do fundo). **Canny rígido** teve o maior F1 porque recupera casos
-  da categoria *limites*, mas com IoU menor: ele perde a borda externa (preto sobre fundo escuro) e encontra a
-  moldura interna — exatamente o que desloca a faixa do nome e faz o OCR falhar. Mantivemos 40/140 porque o
-  objetivo final é ler o nome, não só detectar.
-- **CLAHE e morfologia** não mudaram o F1 neste conjunto sintético (iluminação controlada, bordas nítidas); o
-  CLAHE até reduz um pouco o IoU. Foram mantidos como precaução para câmera real (sombra da mão, luz desigual,
-  cantos arredondados), mas **este conjunto não demonstra esse ganho** — é uma limitação da avaliação, e os dois
-  podem ser desligados na interface (CLAHE 0,1; morfologia 1) para comparar ao vivo.
-- **Tolerância de proporção** de 5 % é rígida demais com perspectiva: a carta inclinada parece mais "baixa".
+Leitura: com três máscaras combinadas, o detector ficou bem menos sensível a cada parâmetro isolado (na versão de uma
+máscara, tirar o blur derrubava a revocação de 0,886 para 0,571). A **morfologia** continua importante (F1 cai para
+0,914 sem ela). O **Canny rígido** perde a borda externa e reduz o IoU. **Sem CLAHE** o F1 sintético sobe um pouco
+(0,957); o CLAHE foi mantido porque ajuda nas sombras de fotos reais — e, na leitura do título, ele é usado só como
+segunda tentativa, porque atrapalhou fotos reais (realça a textura da arte junto ao título).
 
-## Análise dos erros
+## 5. Análise dos erros
 
-| Caso | O que aconteceu | Causa | Tipo |
-|---|---|---|---|
-| `limite_01_carta_pequena` | não detectada | carta com 1,7 % da área, abaixo do mínimo de 3 %. Com área mínima de 1 % ela é detectada, mas o OCR lê "NC a at - at" (BAIXA): o nome tem ~8 px de altura na imagem | FN |
-| `limite_02_desfoque_extremo` | detectada, OCR vazio → NENHUMA | letras ilegíveis; o sistema **não chuta** | OCR |
-| `limite_03_cartas_encostadas` | 1 detecção para 2 cartas | sem espaço entre elas não há "pescoço" para a erosão separar; duas cartas 63×88 lado a lado têm razão 0,70, quase a de uma carta deitada | FP + 2 FN |
-| `limite_04_fundo_escuro` | detectada, OCR "TSS - ---e" → BAIXA | a borda preta some no fundo preto; o contorno achado é a moldura interna, a ROI do nome sai deslocada | OCR |
-| `limite_05_perspectiva_extrema` | não detectada | topo 60 % mais estreito: a razão dos lados médios sai da tolerância de 20 % | FN |
-| `limite_06_reflexo_no_nome` | OCR "Armad:.... de Placas" → MÉDIA, **correta** | reflexo apaga letras; a busca aproximada recupera o nome | acerto parcial |
-| `dificil_01` (desfoque σ 2,2) | OCR "Nx born Eidolon" → MÉDIA, correta | idem | acerto parcial |
-| vídeo (versão anterior) | carta entrando lida como "mm o" → "Mó" (MÉDIA, **errada**) | OCR de uma carta cortada pela borda + nome curto no catálogo | **corrigido**: textos < 5 caracteres não passam de BAIXA e não há OCR com a carta tocando a borda |
-
-Em todos os erros de leitura, o nível exibido foi BAIXA ou NENHUMA: **nenhuma identificação errada foi apresentada
-como confiável** no conjunto atual.
+| Caso | O que aconteceu | Causa |
+|---|---|---|
+| Blightcaster (grade real) | contorno pegou só arte + caixa de texto; título fora da carta corrigida → BAIXA | arte escura sem borda visível entre ela e a moldura; o retângulo interno tem proporção de carta |
+| Investigador de Segredos | OCR leu o nome certo; nenhum candidato → BAIXA | dado ausente: na Scryfall essa carta não tem nome em português |
+| Miniaturas (~95 px por carta) | cartas detectadas, OCR não tentado | nome com ~5 px de altura; o limite mínimo (120 px de largura) evita nomes inventados |
+| Cartas em leque | uma só detecção | cartas sobrepostas sem contorno completo, título parcialmente coberto e baixa resolução |
+| *"Exaustão"*, *"Fardo"*, *"Lead"* (versão intermediária) | nomes errados exibidos como MÉDIA | lixo do OCR casando com nomes curtos/faces; **corrigido** com as regras de segurança — 0 erros na versão final |
+| Carta pequena / desfoque / perspectiva extrema (sintéticas) | não detectada ou ilegível | limites do método (ver README) |
 
 ## Ameaças à validade
-- Conjunto **sintético** e pequeno (35 cartas): mede o comportamento do método, não o desempenho esperado com fotos
-  reais (reflexo de plástico protetor, cartas gastas, molduras antigas, desfoque de movimento real).
-- A mesma fonte tipográfica foi usada em todas as cartas sintéticas; cartas reais usam a fonte *Beleren*.
-- Os limiares padrão foram ajustados olhando este mesmo conjunto (não há conjunto de validação separado).
-- Para uma avaliação com fotos reais, basta acrescentar as fotos em `data_samples/imagens/` e suas entradas em
-  `verdade.json` (cantos e nome) e rodar `tools/avaliar.py` de novo.
+- O conjunto real é pequeno (7 imagens, 55 cartas) e vem da internet (digitalizações e fotos de produto com boa luz).
+  Fotos de celular com reflexo do plástico protetor, cartas gastas ou mão na frente devem ter desempenho menor.
+- As melhorias foram desenvolvidas olhando as mesmas fotos reais em que são medidas (não há conjunto de validação
+  separado). Para medir de forma independente, acrescente fotos novas da equipe em `data_samples/imagens/` e em
+  `verdade_reais.json` e rode `tools/avaliar.py`.

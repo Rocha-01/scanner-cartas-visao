@@ -7,19 +7,28 @@ aquisição -> validação -> pré-processamento -> detecção + perspectiva -> 
 from __future__ import annotations
 
 import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import numpy as np
 
 from .acquisition.sources import validate_frame
 from .config import CATALOG_FILE, Params
-from .models.card_detector import CardDetection, detect_cards, warp_card
+from .models.card_detector import CardDetection, detect_cards, order_points, side_lengths, warp_card
 from .models.async_ocr import AsyncIdentifier
 from .models.catalog import CardCatalog, CatalogError
 from .models.identifier import CardIdentifier, Identification, Level, better
 from .models.ocr import try_create_ocr
 from .models.tracker import CardTracker
 from .preprocessing.pipeline import PreprocessResult, preprocess_frame
+
+
+OCR_WORKERS = 4
+MIN_CARD_PX = 120       # largura mínima da carta: cartas de ~95 px (fotos reais) só davam lixo; as de ~160 px (vídeo) são legíveis
+
+
+def too_small(quad: np.ndarray) -> bool:
+    return min(side_lengths(order_points(quad))) < MIN_CARD_PX
 
 
 def touches_border(quad: np.ndarray, shape: tuple, margin: int = 4) -> bool:
@@ -85,12 +94,13 @@ class ScannerPipeline:
     def analyze_image(self, image: np.ndarray, params: Params) -> FrameAnalysis:
         image = validate_frame(image, "imagem")
         pre, dets, timings = self._detect(image, params)
-        cards: list[CardResult] = []
         t0 = time.perf_counter()
-        for i, d in enumerate(dets, 1):
-            warped, h_inv = warp_card(image, d.quad)
-            ident = self._identify(warped, params)
-            cards.append(CardResult(i, d.quad, d, warped, h_inv, ident))
+        warps = [warp_card(image, d.quad) for d in dets]
+        # O OCR roda num processo do Tesseract por chamada: várias cartas em paralelo aproveitam os núcleos da CPU.
+        with ThreadPoolExecutor(max_workers=OCR_WORKERS) as pool:
+            idents = list(pool.map(lambda wd: self._identify(wd[0][0], params, wd[1]), zip(warps, dets)))
+        cards = [CardResult(i, d.quad, d, w, h_inv, ident)
+                 for i, (d, (w, h_inv), ident) in enumerate(zip(dets, warps, idents), 1)]
         timings["perspectiva+ocr"] = (time.perf_counter() - t0) * 1000
         return FrameAnalysis(image, pre, cards, timings, self._message(cards, params))
 
@@ -119,7 +129,8 @@ class ScannerPipeline:
         for t in sorted(tracks, key=lambda t: t.track_id):
             warped, h_inv = warp_card(frame, t.quad, ordered=True)
             if (params.ocr_enabled and ocr_budget > 0 and t.needs_ocr and self.identifier.available
-                    and not touches_border(t.quad, frame.shape)):   # carta cortada pela borda: espera entrar
+                    and not touches_border(t.quad, frame.shape)    # carta cortada pela borda: espera entrar
+                    and not too_small(t.quad)):                    # longe demais da câmera: nome ilegível
                 if runner is None:
                     self._apply(t, self.identifier.identify(warped, params.min_match_score))
                     warped, h_inv = warp_card(frame, t.quad, ordered=True)   # a orientação pode ter mudado
@@ -169,9 +180,12 @@ class ScannerPipeline:
         timings["contornos"] = (time.perf_counter() - t0) * 1000
         return pre, dets, timings
 
-    def _identify(self, warped: np.ndarray, params: Params) -> Identification | None:
+    def _identify(self, warped: np.ndarray, params: Params, det: CardDetection | None = None) -> Identification | None:
         if not params.ocr_enabled or not self.identifier.available:
             return None
+        if det is not None and too_small(det.quad):
+            return Identification(Level.NONE, f"Carta pequena demais na imagem ({min(side_lengths(det.quad)):.0f} px "
+                                  f"de largura; mínimo {MIN_CARD_PX}) para ler o nome.")
         return self.identifier.identify(warped, params.min_match_score)
 
     def _message(self, cards: list[CardResult], params: Params) -> str:

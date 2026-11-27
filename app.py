@@ -28,7 +28,7 @@ from PIL import Image, ImageTk
 
 from src import __version__
 from src.acquisition import IMAGE_EXTENSIONS, VIDEO_EXTENSIONS, CameraSource, InputError, VideoSource, list_cameras, load_image
-from src.config import RESULTS_DIR, SAMPLE_IMAGES, SAMPLE_VIDEOS, Params
+from src.config import RESULTS_DIR, SAMPLE_IMAGES, SAMPLE_SYNTH, SAMPLE_VIDEOS, Params
 from src.metrics import FpsMeter
 from src.models.identifier import Level
 from src.pipeline import FrameAnalysis, ScannerPipeline
@@ -109,7 +109,8 @@ class App(tk.Tk):
         tab = ttk.Frame(nb, padding=8)
         nb.add(tab, text="Entrada")
         ttk.Label(tab, text="Amostras de demonstração", font=("", 9, "bold")).pack(anchor="w")
-        samples = sorted(p.name for p in SAMPLE_IMAGES.glob("*") if p.suffix.lower() in IMAGE_EXTENSIONS)
+        samples = sorted(p.name for p in SAMPLE_IMAGES.glob("*") if p.suffix.lower() in IMAGE_EXTENSIONS)   # fotos reais
+        samples += sorted(f"sinteticas/{p.name}" for p in SAMPLE_SYNTH.glob("*") if p.suffix.lower() in IMAGE_EXTENSIONS)
         samples += sorted(f"video/{p.name}" for p in SAMPLE_VIDEOS.glob("*") if p.suffix.lower() in VIDEO_EXTENSIONS)
         self.sample_var = tk.StringVar(value=samples[0] if samples else "")
         cb = ttk.Combobox(tab, textvariable=self.sample_var, values=samples, state="readonly", height=20)
@@ -277,12 +278,13 @@ class App(tk.Tk):
         if name.startswith("video/"):
             self.open_video(SAMPLE_VIDEOS / name.split("/", 1)[1])
         else:
-            self.open_image(SAMPLE_IMAGES / name)
+            self.open_image(SAMPLE_SYNTH / name.split("/", 1)[1] if name.startswith("sinteticas/") else SAMPLE_IMAGES / name)
 
     def _sync_sample(self, path) -> None:
         """Mostra na lista de amostras o arquivo aberto (ou deixa vazio se não for uma amostra)."""
         p = Path(path).resolve()
-        name = p.name if p.parent == SAMPLE_IMAGES.resolve() else f"video/{p.name}" if p.parent == SAMPLE_VIDEOS.resolve() else ""
+        folders = {SAMPLE_IMAGES.resolve(): "", SAMPLE_SYNTH.resolve(): "sinteticas/", SAMPLE_VIDEOS.resolve(): "video/"}
+        name = folders[p.parent] + p.name if p.parent in folders else ""
         self.sample_var.set(name)
 
     def open_image_dialog(self) -> None:

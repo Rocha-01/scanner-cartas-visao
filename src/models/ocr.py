@@ -100,6 +100,53 @@ class Tesseract:
         return OcrResult(" ".join(w for w, _ in words), sum(c for _, c in words) / len(words), words)
 
 
+@dataclass
+class OcrLine:
+    text: str
+    confidence: float
+    box: tuple[int, int, int, int]        # x0, y0, x1, y1 na imagem enviada ao OCR
+
+
+def _read_tsv_lines(stdout: bytes) -> list[OcrLine]:
+    """Agrupa as palavras da saída TSV por (bloco, parágrafo, linha), mantendo a caixa de cada linha."""
+    groups: dict[tuple[int, int, int], list[dict]] = {}
+    reader = csv.DictReader(io.StringIO(stdout.decode("utf-8", errors="replace")), delimiter="\t",
+                            quoting=csv.QUOTE_NONE)
+    for row in reader:
+        text = (row.get("text") or "").strip()
+        try:
+            conf = float(row.get("conf") or -1)
+            key = (int(row["block_num"]), int(row["par_num"]), int(row["line_num"]))
+            box = [int(row[k]) for k in ("left", "top", "width", "height")]
+        except (KeyError, TypeError, ValueError):
+            continue
+        if text and conf >= 0:
+            groups.setdefault(key, []).append({"t": text, "c": conf, "b": box})
+    lines = []
+    for words in groups.values():
+        x0 = min(w["b"][0] for w in words)
+        y0 = min(w["b"][1] for w in words)
+        x1 = max(w["b"][0] + w["b"][2] for w in words)
+        y1 = max(w["b"][1] + w["b"][3] for w in words)
+        lines.append(OcrLine(" ".join(w["t"] for w in words), sum(w["c"] for w in words) / len(words), (x0, y0, x1, y1)))
+    return sorted(lines, key=lambda l: (l.box[1], l.box[0]))
+
+
+def _tesseract_lines(self: "Tesseract", image: np.ndarray, psm: int = 6) -> list[OcrLine]:
+    """Localiza E lê as linhas de texto de uma região (ex.: topo da carta, ou a imagem inteira com psm 11)."""
+    with tempfile.TemporaryDirectory(prefix="scanner-ocr-") as tmp:
+        path = Path(tmp) / "regiao.png"
+        if not cv2.imwrite(str(path), image):
+            raise OcrError("Falha ao preparar a imagem para o OCR.")
+        proc = self._run([str(path), "stdout", "-l", self.languages, "--psm", str(psm), "tsv"])
+    if proc.returncode != 0:
+        raise OcrError(f"Tesseract falhou: {proc.stderr.decode(errors='replace').strip()}")
+    return _read_tsv_lines(proc.stdout)
+
+
+Tesseract.read_lines = _tesseract_lines
+
+
 def try_create_ocr(languages: str = "eng+por") -> tuple[Tesseract | None, str]:
     """Cria o OCR ou devolve (None, motivo). A aplicação funciona sem OCR (só detecção)."""
     try:

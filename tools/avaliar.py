@@ -11,7 +11,8 @@ Métricas de QUALIDADE
 Métricas de DESEMPENHO
 - Tempo médio por etapa (ms), tempo total por imagem, tempo de OCR por carta, quadros por segundo no vídeo.
 
-Saídas: results/metricas_imagens.csv, results/resumo.json, results/relatorio_metricas.md, results/saidas/*.jpg
+Saídas: results/metricas_reais.csv, results/metricas_sinteticas.csv, results/resumo.json,
+results/relatorio_metricas.md, results/saidas_reais/*.jpg e results/saidas_sinteticas/*.jpg
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.acquisition import VideoSource, load_image  # noqa: E402
-from src.config import RESULTS_DIR, SAMPLE_IMAGES, SAMPLE_VIDEOS, Params  # noqa: E402
+from src.config import RESULTS_DIR, SAMPLE_IMAGES, SAMPLE_SYNTH, SAMPLE_VIDEOS, Params  # noqa: E402
 from src.metrics import cer, match_detections  # noqa: E402
 from src.models.identifier import Level  # noqa: E402
 from src.models.text import compact  # noqa: E402
@@ -44,13 +45,13 @@ def _mean(xs):
 
 
 def evaluate_images(pipe: ScannerPipeline, params: Params, save_outputs: bool = True):
-    manifest = json.loads((SAMPLE_IMAGES / "verdade.json").read_text(encoding="utf-8"))
-    out_dir = RESULTS_DIR / "saidas"
+    manifest = json.loads((SAMPLE_SYNTH / "verdade.json").read_text(encoding="utf-8"))
+    out_dir = RESULTS_DIR / "saidas_sinteticas"
     out_dir.mkdir(parents=True, exist_ok=True)
     rows, per_image = [], []
     stage_times = defaultdict(list)
     for item in manifest:
-        img = load_image(SAMPLE_IMAGES / item["file"])
+        img = load_image(SAMPLE_SYNTH / item["file"])
         t0 = time.perf_counter()
         an = pipe.analyze_image(img, params)
         total_ms = (time.perf_counter() - t0) * 1000
@@ -185,11 +186,86 @@ def sweep(pipe: ScannerPipeline, base: Params):
     return out
 
 
-def write_report(summary, cats, rows, video, sweep_rows, status):
+def _card_names(card) -> set[str]:
+    names = {card.name_en, card.name_pt}
+    for n in list(names):
+        names |= {f.strip() for f in n.split("//")}
+    return {compact(n) for n in names if n}
+
+
+def evaluate_real(pipe: ScannerPipeline, params: Params):
+    """Fotos REAIS: a verdade de referência são os nomes (a posição exata não foi anotada à mão)."""
+    truth = json.loads((SAMPLE_IMAGES / "verdade_reais.json").read_text(encoding="utf-8"))
+    out_dir = RESULTS_DIR / "saidas_reais"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for item in truth:
+        img = load_image(SAMPLE_IMAGES / item["file"])
+        t0 = time.perf_counter()
+        an = pipe.analyze_image(img, params)
+        ms = (time.perf_counter() - t0) * 1000
+        expected = {compact(n): n for n in item["nomes"]}
+        found, wrong = set(), []
+        for c in an.cards:
+            best = c.identification.best if c.identification else None
+            if best is None:
+                continue
+            hit = _card_names(best.card) & set(expected)
+            if hit:
+                found |= hit
+            else:
+                wrong.append(best.matched_name)
+        save_image(out_dir / item["file"], draw_analysis(an, params))
+        rows.append({
+            "arquivo": item["file"], "descricao": item["descricao"], "resolucao": f"{img.shape[1]}x{img.shape[0]}",
+            "baixa_resolucao": bool(item.get("baixa_resolucao")), "cartas_esperadas": len(expected),
+            "cartas_detectadas": len(an.cards), "identificadas_certas": len(found), "identificacoes_erradas": len(wrong),
+            "erradas": "; ".join(wrong), "nao_identificadas": "; ".join(n for k, n in expected.items() if k not in found),
+            "fora_do_catalogo": "; ".join(item.get("fora_do_catalogo", [])), "ms": round(ms),
+        })
+    return rows
+
+
+def summarize_real(rows, only_legible: bool):
+    sel = [r for r in rows if not (only_legible and r["baixa_resolucao"])]
+    exp = sum(r["cartas_esperadas"] for r in sel)
+    tp = sum(r["identificadas_certas"] for r in sel)
+    wrong = sum(r["identificacoes_erradas"] for r in sel)
+    prec = tp / (tp + wrong) if tp + wrong else 1.0
+    rec = tp / exp if exp else 0.0
+    return {"imagens": len(sel), "cartas": exp, "certas": tp, "erradas": wrong, "precisao": prec, "revocacao": rec,
+            "f1": 2 * prec * rec / (prec + rec) if prec + rec else 0.0,
+            "ms_mediana": round(statistics.median(r["ms"] for r in sel)) if sel else 0}
+
+
+def write_report(summary, cats, rows, video, sweep_rows, status, real_rows=None):
     p = RESULTS_DIR / "relatorio_metricas.md"
     L = ["# Relatório de métricas (gerado por `tools/avaliar.py`)", "",
-         f"Gerado em {time.strftime('%Y-%m-%d %H:%M')}. Ambiente: {'; '.join(status)}.", "",
-         "## Imagens — resumo", "", "| Métrica | Valor |", "|---|---|"]
+         f"Gerado em {time.strftime('%Y-%m-%d %H:%M')}. Ambiente: {'; '.join(status)}.", ""]
+    if real_rows:
+        L += ["## Fotos reais (conjunto principal — data_samples/imagens)", "",
+              "Identificação: uma carta conta como certa quando o nome exibido como ALTA ou MÉDIA é a carta da verdade de "
+              "referência; errada quando é exibido um nome que não está na imagem.", "",
+              "| Conjunto | Imagens | Cartas | Certas | Erradas | Precisão | Revocação | F1 | ms/imagem (mediana) |",
+              "|---|---|---|---|---|---|---|---|---|"]
+        for label, legible in (("Resolução suficiente", True), ("Todas (inclui baixa resolução)", False)):
+            r = summarize_real(real_rows, legible)
+            L.append(f"| {label} | {r['imagens']} | {r['cartas']} | {r['certas']} | {r['erradas']} | {r['precisao']:.3f} | "
+                     f"{r['revocacao']:.3f} | {r['f1']:.3f} | {r['ms_mediana']} |")
+        L += ["", "| Arquivo | Resolução | Esperadas | Detectadas | Certas | Erradas | Não identificadas | ms |",
+              "|---|---|---|---|---|---|---|---|"]
+        for r in real_rows:
+            miss = r["nao_identificadas"] or "—"
+            if r["fora_do_catalogo"]:
+                miss += f" (fora do catálogo: {r['fora_do_catalogo']})"
+            if r["baixa_resolucao"]:
+                faltam = r["cartas_esperadas"] - r["identificadas_certas"]
+                miss = f"baixa resolução — {faltam} carta(s)"
+            err = str(r["identificacoes_erradas"]) + (f" ({r['erradas']})" if r["erradas"] else "")
+            L.append(f"| {r['arquivo']} | {r['resolucao']} | {r['cartas_esperadas']} | {r['cartas_detectadas']} | "
+                     f"{r['identificadas_certas']} | {err} | {miss} | {r['ms']} |")
+        L.append("")
+    L += ["## Cenas sintéticas (data_samples/sinteticas) — posição exata conhecida", "", "| Métrica | Valor |", "|---|---|"]
     s = summary
     L += [f"| Imagens / cartas na verdade de referência | {s['imagens']} / {s['cartas_verdade']} |",
           f"| Detecção — precisão / revocação / F1 (IoU ≥ 0,5) | {s['precisao']:.3f} / {s['revocacao']:.3f} / {s['f1']:.3f} |",
@@ -236,19 +312,26 @@ def main() -> None:
     pipe = ScannerPipeline()
     print("\n".join(pipe.status))
     params = Params()
+    real_rows = evaluate_real(pipe, params)
+    with open(RESULTS_DIR / "metricas_reais.csv", "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(real_rows[0].keys()))
+        w.writeheader()
+        w.writerows(real_rows)
     rows, per_image, times = evaluate_images(pipe, params)
     summary = summarize(rows, per_image, times)
     cats = by_category(rows, per_image)
-    with open(RESULTS_DIR / "metricas_imagens.csv", "w", encoding="utf-8-sig", newline="") as f:
+    with open(RESULTS_DIR / "metricas_sinteticas.csv", "w", encoding="utf-8-sig", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
         w.writeheader()
         w.writerows(rows)
     video = None if args.sem_video else evaluate_video(pipe, params)
     sweep_rows = None if args.sem_varredura else sweep(pipe, params)
     (RESULTS_DIR / "resumo.json").write_text(json.dumps(
-        {"imagens": summary, "video": video, "varredura": sweep_rows}, ensure_ascii=False, indent=2, default=str),
+        {"reais": {"legiveis": summarize_real(real_rows, True), "todas": summarize_real(real_rows, False),
+                   "por_imagem": real_rows},
+         "sinteticas": summary, "video": video, "varredura": sweep_rows}, ensure_ascii=False, indent=2, default=str),
         encoding="utf-8")
-    report = write_report(summary, cats, rows, video, sweep_rows, pipe.status)
+    report = write_report(summary, cats, rows, video, sweep_rows, pipe.status, real_rows)
     print(report.read_text(encoding="utf-8"))
 
 
