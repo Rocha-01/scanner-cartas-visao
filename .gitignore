@@ -1,0 +1,31 @@
+# Ambientes virtuais e caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+
+# Segredos (o projeto não usa nenhum; por precaução)
+.env
+*.key
+credentials*.json
+
+# Resultados salvos pela interface (os relatórios de métricas em results/ são versionados)
+results/resultado_*.png
+results/resultado_*.json
+results/inventario_*.csv
+
+# Arquivos temporários e do sistema
+*.tmp
+*.log
+Thumbs.db
+.DS_Store
+.idea/
+.vscode/
+
+# Fotos reais pessoais: coloque aqui e não versione
+data_samples/privado/

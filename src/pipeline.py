@@ -1,0 +1,186 @@
+"""Orquestra a pipeline completa para um quadro (imagem estática ou quadro de vídeo).
+
+aquisição -> validação -> pré-processamento -> detecção + perspectiva -> OCR + catálogo -> interpretação
+-> (vídeo) rastreamento/suavização -> representação gráfica (src/visualization) -> métricas.
+"""
+
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from .acquisition.sources import validate_frame
+from .config import CATALOG_FILE, Params
+from .models.card_detector import CardDetection, detect_cards, warp_card
+from .models.async_ocr import AsyncIdentifier
+from .models.catalog import CardCatalog, CatalogError
+from .models.identifier import CardIdentifier, Identification, Level, better
+from .models.ocr import try_create_ocr
+from .models.tracker import CardTracker
+from .preprocessing.pipeline import PreprocessResult, preprocess_frame
+
+
+def touches_border(quad: np.ndarray, shape: tuple, margin: int = 4) -> bool:
+    """True se algum canto está (quase) fora da imagem: a carta está parcialmente fora do quadro."""
+    h, w = shape[:2]
+    q = np.asarray(quad)
+    return bool((q[:, 0] < margin).any() or (q[:, 1] < margin).any()
+                or (q[:, 0] > w - 1 - margin).any() or (q[:, 1] > h - 1 - margin).any())
+
+
+@dataclass
+class CardResult:
+    card_id: int                          # nº na imagem ou ID da trilha no vídeo
+    quad: np.ndarray                      # cantos (suavizados no vídeo) na imagem original
+    detection: CardDetection
+    warped: np.ndarray                    # carta corrigida 630x880
+    homography: np.ndarray                # carta corrigida -> imagem original
+    identification: Identification | None
+    trajectory: list[tuple[float, float]] = field(default_factory=list)
+    ocr_pending: bool = False             # leitura em andamento em segundo plano (modo ao vivo)
+
+    @property
+    def level(self) -> Level:
+        return self.identification.level if self.identification else Level.NONE
+
+    @property
+    def label(self) -> str:
+        return self.identification.label if self.identification else "—"
+
+
+@dataclass
+class FrameAnalysis:
+    image: np.ndarray
+    pre: PreprocessResult
+    cards: list[CardResult]
+    timings_ms: dict[str, float]
+    message: str = ""
+
+    @property
+    def total_ms(self) -> float:
+        return sum(self.timings_ms.values())
+
+
+class ScannerPipeline:
+    def __init__(self, catalog: CardCatalog | None = None, load_resources: bool = True):
+        self.status: list[str] = []
+        self.catalog = catalog
+        ocr = None
+        if load_resources:
+            if self.catalog is None:
+                try:
+                    self.catalog = CardCatalog.load(CATALOG_FILE)
+                    self.status.append(f"Catálogo: {len(self.catalog)} cartas")
+                except CatalogError as e:
+                    self.status.append(f"Catálogo indisponível: {e}")
+            ocr, info = try_create_ocr()
+            self.status.append(f"OCR: {info}" if ocr else f"OCR desativado: {info}")
+        self.identifier = CardIdentifier(self.catalog, ocr)
+        self.tracker = CardTracker()
+        self._async: AsyncIdentifier | None = None
+
+    # ---------------------------------------------------------------- imagem estática
+    def analyze_image(self, image: np.ndarray, params: Params) -> FrameAnalysis:
+        image = validate_frame(image, "imagem")
+        pre, dets, timings = self._detect(image, params)
+        cards: list[CardResult] = []
+        t0 = time.perf_counter()
+        for i, d in enumerate(dets, 1):
+            warped, h_inv = warp_card(image, d.quad)
+            ident = self._identify(warped, params)
+            cards.append(CardResult(i, d.quad, d, warped, h_inv, ident))
+        timings["perspectiva+ocr"] = (time.perf_counter() - t0) * 1000
+        return FrameAnalysis(image, pre, cards, timings, self._message(cards, params))
+
+    # ---------------------------------------------------------------- vídeo / câmera
+    def analyze_frame(self, frame: np.ndarray, params: Params, max_ocr_per_frame: int = 1,
+                      async_ocr: bool = False) -> FrameAnalysis:
+        """Analisa um quadro de vídeo/câmera mantendo o rastreamento entre chamadas.
+
+        `async_ocr=True` (modo ao vivo): o OCR roda em segundo plano e o resultado aparece alguns quadros depois,
+        sem congelar a imagem. Com `False` (avaliação), o OCR roda no próprio quadro — resultado determinístico.
+        """
+        frame = validate_frame(frame, "quadro")
+        pre, dets, timings = self._detect(frame, params)
+        t0 = time.perf_counter()
+        tracks = self.tracker.update(dets, params.smoothing)
+        timings["rastreamento"] = (time.perf_counter() - t0) * 1000
+        runner = self._async_runner() if async_ocr and self.identifier.available else None
+        if runner is not None:                       # aplica as leituras que terminaram em segundo plano
+            by_id = {t.track_id: t for t in self.tracker.tracks}
+            for tid, ident in runner.collect():
+                if tid in by_id:
+                    self._apply(by_id[tid], ident)
+
+        t0 = time.perf_counter()
+        cards, ocr_budget = [], max_ocr_per_frame
+        for t in sorted(tracks, key=lambda t: t.track_id):
+            warped, h_inv = warp_card(frame, t.quad, ordered=True)
+            if (params.ocr_enabled and ocr_budget > 0 and t.needs_ocr and self.identifier.available
+                    and not touches_border(t.quad, frame.shape)):   # carta cortada pela borda: espera entrar
+                if runner is None:
+                    self._apply(t, self.identifier.identify(warped, params.min_match_score))
+                    warped, h_inv = warp_card(frame, t.quad, ordered=True)   # a orientação pode ter mudado
+                    started = True
+                else:
+                    started = runner.submit(t.track_id, warped, params.min_match_score)
+                if started:
+                    t.ocr_attempts += 1
+                    t.frames_since_ocr = 0
+                    ocr_budget -= 1
+            ident = t.identification if params.ocr_enabled else None
+            pending = bool(runner and params.ocr_enabled and runner.is_pending(t.track_id))
+            cards.append(CardResult(t.track_id, t.quad.copy(), t.detection, warped, h_inv, ident, list(t.history),
+                                    pending))
+        timings["perspectiva+ocr"] = (time.perf_counter() - t0) * 1000
+        return FrameAnalysis(frame, pre, cards, timings, self._message(cards, params))
+
+    def _apply(self, track, ident: Identification) -> None:
+        if better(track.identification, ident) is ident:
+            self.tracker.set_identification(track, ident)
+
+    def reset_tracking(self) -> None:
+        self.tracker.reset()
+        if self._async is not None:
+            self._async.reset()
+
+    @property
+    def ocr_queue(self) -> int:
+        return self._async.queue_size if self._async is not None else 0
+
+    def _async_runner(self) -> AsyncIdentifier:
+        if self._async is None:
+            self._async = AsyncIdentifier(self.identifier)
+        return self._async
+
+    def close(self) -> None:
+        if self._async is not None:
+            self._async.close()
+            self._async = None
+
+    # ---------------------------------------------------------------- internos
+    def _detect(self, image: np.ndarray, params: Params):
+        pre = preprocess_frame(image, params)
+        timings = dict(pre.timings_ms)
+        t0 = time.perf_counter()
+        dets = detect_cards(pre, image, params)
+        timings["contornos"] = (time.perf_counter() - t0) * 1000
+        return pre, dets, timings
+
+    def _identify(self, warped: np.ndarray, params: Params) -> Identification | None:
+        if not params.ocr_enabled or not self.identifier.available:
+            return None
+        return self.identifier.identify(warped, params.min_match_score)
+
+    def _message(self, cards: list[CardResult], params: Params) -> str:
+        if not cards:
+            return ("Nenhuma carta detectada. Dicas: fundo liso e contrastante, carta inteira no quadro, "
+                    "reduza 'Área mínima' ou os limiares do Canny.")
+        ok = sum(c.level in (Level.HIGH, Level.MEDIUM) for c in cards)
+        if not params.ocr_enabled:
+            return f"{len(cards)} carta(s) detectada(s) (OCR desligado)."
+        if not self.identifier.available:
+            return f"{len(cards)} carta(s) detectada(s); identificação indisponível (sem OCR/catálogo)."
+        return f"{len(cards)} carta(s) detectada(s), {ok} identificada(s)."

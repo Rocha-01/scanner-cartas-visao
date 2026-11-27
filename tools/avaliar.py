@@ -1,0 +1,256 @@
+"""Avaliação quantitativa da pipeline no conjunto de teste identificado (data_samples/).
+
+    python tools/avaliar.py                # imagens + vídeo + varredura de parâmetros
+    python tools/avaliar.py --sem-video --sem-varredura
+
+Métricas de QUALIDADE
+- Detecção: precisão, revocação e F1 com IoU >= 0,5; IoU médio das detecções corretas.
+- OCR: CER (taxa de erro de caracteres) e % de nomes lidos exatamente.
+- Identificação: acurácia top-1 sobre as cartas detectadas; cobertura (ALTA/MÉDIA); identificações erradas.
+- Vídeo: revocação por quadro, trocas de ID e acerto do nome por trilha.
+Métricas de DESEMPENHO
+- Tempo médio por etapa (ms), tempo total por imagem, tempo de OCR por carta, quadros por segundo no vídeo.
+
+Saídas: results/metricas_imagens.csv, results/resumo.json, results/relatorio_metricas.md, results/saidas/*.jpg
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import json
+import statistics
+import sys
+import time
+from collections import defaultdict
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from src.acquisition import VideoSource, load_image  # noqa: E402
+from src.config import RESULTS_DIR, SAMPLE_IMAGES, SAMPLE_VIDEOS, Params  # noqa: E402
+from src.metrics import cer, match_detections  # noqa: E402
+from src.models.identifier import Level  # noqa: E402
+from src.models.text import compact  # noqa: E402
+from src.pipeline import ScannerPipeline  # noqa: E402
+from src.visualization import draw_analysis, save_image  # noqa: E402
+
+
+def _mean(xs):
+    xs = [x for x in xs if x is not None]
+    return statistics.fmean(xs) if xs else float("nan")
+
+
+def evaluate_images(pipe: ScannerPipeline, params: Params, save_outputs: bool = True):
+    manifest = json.loads((SAMPLE_IMAGES / "verdade.json").read_text(encoding="utf-8"))
+    out_dir = RESULTS_DIR / "saidas"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    rows, per_image = [], []
+    stage_times = defaultdict(list)
+    for item in manifest:
+        img = load_image(SAMPLE_IMAGES / item["file"])
+        t0 = time.perf_counter()
+        an = pipe.analyze_image(img, params)
+        total_ms = (time.perf_counter() - t0) * 1000
+        for k, v in an.timings_ms.items():
+            stage_times[k].append(v)
+        stage_times["total"].append(total_ms)
+        truth = [np.array(c["quad"], np.float32) for c in item["cards"]]
+        matched, fp, fn = match_detections([c.quad for c in an.cards], truth)
+        per_image.append({"file": item["file"], "category": item["category"], "tp": len(matched), "fp": fp,
+                          "fn": fn, "ms": total_ms})
+        for i_pred, j_truth, iou in matched:
+            card, gt = an.cards[i_pred], item["cards"][j_truth]
+            ident = card.identification
+            ocr_text = ident.ocr_text if ident else ""
+            best = ident.best if ident else None
+            correct = bool(best and compact(gt["name"]) in (compact(best.card.name_en), compact(best.card.name_pt)))
+            rows.append({
+                "arquivo": item["file"], "categoria": item["category"], "verdade": gt["name"], "idioma": gt["language"],
+                "iou": round(iou, 3), "ocr": ocr_text, "cer": round(cer(ocr_text, gt["name"]), 3),
+                "ocr_conf": round(ident.ocr_confidence, 1) if ident else -1,
+                "previsto": best.matched_name if best else "", "nivel": ident.level.value if ident else "-",
+                "score": round(ident.candidates[0].score, 3) if ident and ident.candidates else 0,
+                "correto": correct, "ocr_ms": round(ident.elapsed_ms, 1) if ident else 0,
+                "cabeca_para_baixo": gt["upside_down"],
+            })
+        for gt_j in set(range(len(truth))) - {j for _, j, _ in matched}:
+            gt = item["cards"][gt_j]
+            rows.append({"arquivo": item["file"], "categoria": item["category"], "verdade": gt["name"],
+                         "idioma": gt["language"], "iou": 0, "ocr": "", "cer": 1.0, "ocr_conf": -1, "previsto": "",
+                         "nivel": "NÃO DETECTADA", "score": 0, "correto": False, "ocr_ms": 0,
+                         "cabeca_para_baixo": gt["upside_down"]})
+        if save_outputs:
+            save_image(out_dir / item["file"], draw_analysis(an, params))
+    return rows, per_image, stage_times
+
+
+def summarize(rows, per_image, stage_times):
+    tp = sum(p["tp"] for p in per_image)
+    fp = sum(p["fp"] for p in per_image)
+    fn = sum(p["fn"] for p in per_image)
+    prec = tp / (tp + fp) if tp + fp else 1.0
+    rec = tp / (tp + fn) if tp + fn else 1.0
+    det = [r for r in rows if r["nivel"] != "NÃO DETECTADA"]
+    identified = [r for r in det if r["nivel"] in (Level.HIGH.value, Level.MEDIUM.value)]
+    return {
+        "imagens": len(per_image), "cartas_verdade": tp + fn, "detectadas_corretas": tp,
+        "falsos_positivos": fp, "falsos_negativos": fn,
+        "precisao": prec, "revocacao": rec, "f1": 2 * prec * rec / (prec + rec) if prec + rec else 0,
+        "iou_medio": _mean([r["iou"] for r in det]),
+        "cer_medio": _mean([r["cer"] for r in det]),
+        "leitura_exata_pct": 100 * _mean([r["cer"] == 0 for r in det]) if det else 0,
+        "acuracia_top1_pct": 100 * _mean([r["correto"] for r in det]) if det else 0,
+        "cobertura_pct": 100 * len(identified) / len(det) if det else 0,
+        "identificacoes_erradas": sum(not r["correto"] for r in identified),
+        "ms_por_etapa": {k: round(_mean(v), 1) for k, v in stage_times.items()},
+        "ms_total_mediana": round(statistics.median(stage_times["total"]), 1),
+        "ocr_ms_por_carta": round(_mean([r["ocr_ms"] for r in det if r["ocr_ms"]]), 1),
+    }
+
+
+def by_category(rows, per_image):
+    cats = defaultdict(lambda: {"tp": 0, "fp": 0, "fn": 0, "ok": 0, "n": 0, "cer": []})
+    for p in per_image:
+        c = cats[p["category"]]
+        c["tp"] += p["tp"]; c["fp"] += p["fp"]; c["fn"] += p["fn"]  # noqa: E702
+    for r in rows:
+        if r["nivel"] == "NÃO DETECTADA":
+            continue
+        c = cats[r["categoria"]]
+        c["n"] += 1; c["ok"] += r["correto"]; c["cer"].append(r["cer"])  # noqa: E702
+    return cats
+
+
+def evaluate_video(pipe: ScannerPipeline, params: Params):
+    truth = json.loads((SAMPLE_VIDEOS / "verdade.json").read_text(encoding="utf-8"))
+    src = VideoSource(SAMPLE_VIDEOS / "mesa_demo.mp4")
+    pipe.reset_tracking()
+    assign: dict[int, int] = {}          # id verdade -> id trilha
+    switches, hits, total, frame_ms = 0, 0, 0, []
+    last_tracks = {}
+    f = 0
+    while True:
+        frame = src.read()
+        if frame is None or f >= len(truth["frames"]):
+            break
+        t0 = time.perf_counter()
+        an = pipe.analyze_frame(frame, params)
+        frame_ms.append((time.perf_counter() - t0) * 1000)
+        gts = [g for g in truth["frames"][f] if g["inteira"]]
+        matched, _, _ = match_detections([c.quad for c in an.cards], [np.array(g["quad"]) for g in gts])
+        total += len(gts)
+        hits += len(matched)
+        for i_pred, j_gt, _ in matched:
+            gid, tid = gts[j_gt]["id"], an.cards[i_pred].card_id
+            if gid in assign and assign[gid] != tid:
+                switches += 1
+            assign[gid] = tid
+            last_tracks[gid] = an.cards[i_pred]
+        f += 1
+    src.release()
+    names_ok = 0
+    for gid, card in last_tracks.items():
+        best = card.identification.best if card.identification else None
+        gt_name = truth["names"][gid - 1]
+        names_ok += bool(best and compact(gt_name) in (compact(best.card.name_en), compact(best.card.name_pt)))
+    return {
+        "quadros": f, "revocacao_por_quadro": hits / total if total else 0, "trocas_de_id": switches,
+        "trilhas_com_nome_correto": f"{names_ok}/{len(truth['names'])}",
+        "ms_por_quadro_medio": round(_mean(frame_ms), 1), "ms_por_quadro_mediana": round(statistics.median(frame_ms), 1),
+        "fps_processamento": round(1000 / statistics.median(frame_ms), 1),
+    }
+
+
+def sweep(pipe: ScannerPipeline, base: Params):
+    """Efeito dos parâmetros de pré-processamento na detecção (OCR desligado para isolar a etapa)."""
+    configs = [
+        ("padrão (blur 5, Canny 40/140)", base),
+        ("sem blur (kernel 1)", base.with_(blur_kernel=1)),
+        ("blur forte (kernel 15)", base.with_(blur_kernel=15)),
+        ("Canny sensível (10/40)", base.with_(canny_low=10, canny_high=40)),
+        ("Canny rígido (150/300)", base.with_(canny_low=150, canny_high=300)),
+        ("sem CLAHE (clip 0.1)", base.with_(clahe_clip=0.1)),
+        ("sem morfologia (kernel 1)", base.with_(morph_kernel=1)),
+        ("tolerância proporção 5%", base.with_(max_aspect_error=0.05)),
+    ]
+    out = []
+    for label, p in configs:
+        rows, per_image, times = evaluate_images(pipe, p.with_(ocr_enabled=False), save_outputs=False)
+        s = summarize(rows, per_image, times)
+        out.append({"config": label, "precisao": s["precisao"], "revocacao": s["revocacao"], "f1": s["f1"],
+                    "iou": s["iou_medio"], "ms": s["ms_total_mediana"]})
+    return out
+
+
+def write_report(summary, cats, rows, video, sweep_rows, status):
+    p = RESULTS_DIR / "relatorio_metricas.md"
+    L = ["# Relatório de métricas (gerado por `tools/avaliar.py`)", "",
+         f"Gerado em {time.strftime('%Y-%m-%d %H:%M')}. Ambiente: {'; '.join(status)}.", "",
+         "## Imagens — resumo", "", "| Métrica | Valor |", "|---|---|"]
+    s = summary
+    L += [f"| Imagens / cartas na verdade de referência | {s['imagens']} / {s['cartas_verdade']} |",
+          f"| Detecção — precisão / revocação / F1 (IoU ≥ 0,5) | {s['precisao']:.3f} / {s['revocacao']:.3f} / {s['f1']:.3f} |",
+          f"| Falsos positivos / falsos negativos | {s['falsos_positivos']} / {s['falsos_negativos']} |",
+          f"| IoU médio das detecções corretas | {s['iou_medio']:.3f} |",
+          f"| OCR — CER médio | {s['cer_medio']:.3f} |",
+          f"| OCR — nomes lidos sem nenhum erro | {s['leitura_exata_pct']:.1f} % |",
+          f"| Identificação — acurácia top-1 (cartas detectadas) | {s['acuracia_top1_pct']:.1f} % |",
+          f"| Identificação — cobertura (ALTA ou MÉDIA) | {s['cobertura_pct']:.1f} % |",
+          f"| Identificações erradas exibidas como ALTA/MÉDIA | {s['identificacoes_erradas']} |",
+          f"| Tempo total por imagem (mediana) | {s['ms_total_mediana']} ms |",
+          f"| Tempo de OCR + busca por carta (média) | {s['ocr_ms_por_carta']} ms |", "",
+          "Tempo médio por etapa (ms): " + ", ".join(f"{k} = {v}" for k, v in s["ms_por_etapa"].items()), "",
+          "## Por categoria", "", "| Categoria | TP | FP | FN | Acurácia top-1 | CER médio |", "|---|---|---|---|---|---|"]
+    for name, c in cats.items():
+        acc = f"{100 * c['ok'] / c['n']:.0f} %" if c["n"] else "—"
+        L.append(f"| {name} | {c['tp']} | {c['fp']} | {c['fn']} | {acc} | {_mean(c['cer']):.3f} |"
+                 if c["cer"] else f"| {name} | {c['tp']} | {c['fp']} | {c['fn']} | {acc} | — |")
+    L += ["", "## Casos com erro ou incerteza", "", "| Arquivo | Verdade | OCR | Previsto | Nível | CER |", "|---|---|---|---|---|---|"]
+    bad = [r for r in rows if not r["correto"] or r["cer"] > 0]
+    for r in bad:
+        L.append(f"| {r['arquivo']} | {r['verdade']} | {r['ocr'] or '—'} | {r['previsto'] or '—'} | {r['nivel']} | {r['cer']} |")
+    if not bad:
+        L.append("| — | nenhum | | | | |")
+    if video:
+        L += ["", "## Vídeo (data_samples/video/mesa_demo.mp4)", "", "| Métrica | Valor |", "|---|---|"]
+        L += [f"| {k.replace('_', ' ')} | {v:.3f} |" if isinstance(v, float) and v < 1.5 else f"| {k.replace('_', ' ')} | {v} |"
+              for k, v in video.items()]
+    if sweep_rows:
+        L += ["", "## Varredura de parâmetros (detecção, OCR desligado)", "",
+              "| Configuração | Precisão | Revocação | F1 | IoU médio | ms/imagem |", "|---|---|---|---|---|---|"]
+        for r in sweep_rows:
+            L.append(f"| {r['config']} | {r['precisao']:.3f} | {r['revocacao']:.3f} | {r['f1']:.3f} | {r['iou']:.3f} | {r['ms']} |")
+    p.write_text("\n".join(L) + "\n", encoding="utf-8")
+    return p
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--sem-video", action="store_true")
+    ap.add_argument("--sem-varredura", action="store_true")
+    args = ap.parse_args()
+    RESULTS_DIR.mkdir(exist_ok=True)
+    pipe = ScannerPipeline()
+    print("\n".join(pipe.status))
+    params = Params()
+    rows, per_image, times = evaluate_images(pipe, params)
+    summary = summarize(rows, per_image, times)
+    cats = by_category(rows, per_image)
+    with open(RESULTS_DIR / "metricas_imagens.csv", "w", encoding="utf-8-sig", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        w.writerows(rows)
+    video = None if args.sem_video else evaluate_video(pipe, params)
+    sweep_rows = None if args.sem_varredura else sweep(pipe, params)
+    (RESULTS_DIR / "resumo.json").write_text(json.dumps(
+        {"imagens": summary, "video": video, "varredura": sweep_rows}, ensure_ascii=False, indent=2, default=str),
+        encoding="utf-8")
+    report = write_report(summary, cats, rows, video, sweep_rows, pipe.status)
+    print(report.read_text(encoding="utf-8"))
+
+
+if __name__ == "__main__":
+    main()

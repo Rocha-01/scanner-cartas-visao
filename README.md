@@ -1,0 +1,323 @@
+# Scanner de Cartas — Visão Computacional
+
+Aplicação em Python que **localiza cartas colecionáveis (Magic: The Gathering) em fotos, vídeos ou na webcam,
+corrige a perspectiva de cada uma, lê o nome com OCR e o identifica num catálogo local** de 34.990 cartas
+(nomes em inglês e português). Os resultados aparecem sobre a imagem: contornos, cantos, faixa do nome, rótulos
+coloridos pelo nível de confiança, trajetórias no vídeo, mapa de calor e comparação entre as etapas.
+
+> Projeto final da disciplina de Visão Computacional e Inteligência Multimodal — equipe: **Gabriel Rocha Silva,
+> João Pedro Meira e João Victor Gomes Pereira**. É uma versão **simplificada e
+> reorganizada** do módulo `pc-scanner` do projeto pessoal JARVIS-MTG (ver [Origem e créditos](#fontes-e-créditos)).
+
+![Interface](docs/capturas/interface_resultado.png)
+
+## Sumário
+- [Problema e público](#problema-e-público)
+- [Funcionalidades](#funcionalidades)
+- [Instalação](#instalação)
+- [Execução](#execução)
+- [Interface, controles e parâmetros](#interface-controles-e-parâmetros)
+- [Pipeline](#pipeline)
+- [Computação Gráfica](#relação-com-computação-gráfica)
+- [Arquitetura e estrutura das pastas](#arquitetura-e-estrutura-das-pastas)
+- [Métricas e resultados](#métricas-e-resultados)
+- [Exemplos de entrada e saída](#exemplos-de-entrada-e-saída)
+- [Limitações conhecidas](#limitações-conhecidas)
+- [Ética e privacidade](#ética-e-privacidade)
+- [Fontes e créditos](#fontes-e-créditos)
+- [Uso de inteligência artificial](#uso-de-inteligência-artificial)
+- [Equipe e contribuições](#equipe-e-contribuições)
+
+## Problema e público
+
+Quem tem uma coleção física de cartas precisa catalogá-la (para montar decks, vender, trocar ou controlar estoque
+numa loja). Digitar o nome de centenas de cartas é lento e sujeito a erro. **Entrada:** foto, vídeo ou webcam de uma
+ou mais cartas sobre uma mesa. **Saída:** a posição de cada carta, a carta "desentortada", o nome lido e o nome
+identificado no catálogo, com um nível de confiança (ALTA / MÉDIA / BAIXA / NENHUMA).
+
+**Público:** colecionadores, jogadores e lojas (contexto *comércio e controle de estoque*).
+**Resultado esperado:** identificar corretamente as cartas legíveis e **avisar** — em vez de chutar — quando não
+há evidência suficiente.
+
+## Funcionalidades
+- Entrada por **imagem**, **vídeo**, **webcam** ou **amostras de demonstração** que acompanham o projeto.
+- Detecção de **várias cartas** por quadro (contornos + aproximação poligonal + teste da proporção 63:88 mm),
+  inclusive cartas próximas unidas pela sombra (separação por erosão).
+- **Correção de perspectiva** (homografia) de cada carta para 630 × 880 px.
+- **OCR local** (Tesseract) da faixa do nome, com pré-processamento próprio, e leitura com a carta girada 180°.
+- **Busca aproximada** no catálogo (inglês e português) com nível de confiança e lista de candidatos.
+- **Modo ao vivo** (`camera.py`): identificação em tempo real pela webcam, com OCR em segundo plano (a imagem não
+  congela), inventário das cartas identificadas na sessão (CSV) e aviso de câmera escura, congelada ou desfocada.
+- **Rastreamento** no vídeo: ID estável por carta, cantos suavizados, orientação mantida durante a rotação e trajetória.
+- 4 modos de visualização: resultado, bordas, mapa de calor e comparação lado a lado.
+- Painel com a carta selecionada (clique na imagem), a ROI do nome, a entrada do OCR e os candidatos.
+- Métricas de desempenho na tela (tempo por etapa, quadros/s) e salvamento do resultado (PNG + JSON).
+- Mensagens claras para arquivo inválido, câmera ausente, OCR ausente e nenhuma carta detectada.
+
+## Instalação
+
+Requisitos: **Python ≥ 3.10** com Tkinter (incluso no instalador oficial do Windows/macOS) e o
+**Tesseract OCR 5** com os idiomas `eng` e `por`. Sem o Tesseract a aplicação abre e detecta as cartas, mas não
+lê os nomes.
+
+```powershell
+# 1) Ambiente Python (na pasta do projeto)
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1          # Linux/macOS: source .venv/bin/activate
+pip install -r requirements.txt
+
+# 2) Tesseract OCR — escolha UMA opção
+winget install UB-Mannheim.TesseractOCR   # Windows (marque "Portuguese" em Additional language data)
+scoop install tesseract                   # Windows, sem administrador (depois copie por.traineddata, ver abaixo)
+sudo apt install tesseract-ocr tesseract-ocr-por   # Ubuntu/Debian
+brew install tesseract tesseract-lang              # macOS
+
+tesseract --list-langs                    # deve listar eng e por
+```
+
+Se o idioma `por` faltar, baixe `por.traineddata` de
+[tessdata_best](https://github.com/tesseract-ocr/tessdata_best) para a pasta `tessdata` do Tesseract. Se o
+executável não estiver no PATH, defina `TESSERACT_CMD` com o caminho completo (ex.:
+`$env:TESSERACT_CMD = "C:\Program Files\Tesseract-OCR\tesseract.exe"`).
+
+Não há pesos de rede neural para baixar: a detecção é feita com OpenCV clássico e o OCR usa os modelos
+`.traineddata` do próprio Tesseract.
+
+### Ambiente testado
+| Componente | Versão |
+|---|---|
+| Windows 11 Pro | 10.0.26300 |
+| Python | 3.15.0 (Tk 9.0) |
+| opencv-python | 5.1.0 |
+| numpy | 2.5.5 |
+| pillow | 13.0.0 |
+| pytest | 9.2.0 |
+| Tesseract | 5.5.3 (`eng`, `por` do tessdata_best 4.1.0) |
+
+## Execução
+
+```powershell
+python app.py                                             # abre a interface (carrega a 1ª amostra)
+python app.py --imagem data_samples/imagens/multiplas_02.jpg
+python app.py --video data_samples/video/mesa_demo.mp4
+python app.py --camera 0
+
+python camera.py                                          # MODO AO VIVO: identificação em tempo real pela webcam
+python camera.py --camera 1                               # outra câmera (python camera.py --listar mostra quais existem)
+python camera.py --video data_samples/video/mesa_demo.mp4 # simula a webcam com o vídeo de demonstração
+
+python -m pytest                                          # 47 testes automatizados
+python tools/avaliar.py                                   # recalcula as métricas -> results/
+python tools/gerar_amostras.py                            # recria as amostras sintéticas (determinístico)
+python tools/gerar_figuras.py                             # recria as figuras de docs/capturas
+```
+
+## Modo ao vivo (câmera em tempo real)
+
+![Modo ao vivo](docs/capturas/camera_ao_vivo.jpg)
+
+`python camera.py` abre a webcam numa janela própria (OpenCV), mais leve que a interface completa. Coloque as
+cartas sobre um fundo liso e contrastante, com um espaço entre elas e boa luz, sem reflexo sobre o nome.
+
+- Cada carta ganha um contorno e um ID assim que aparece; enquanto o nome é lido o rótulo mostra **"lendo o nome…"**
+  e, em ~0,5 s, o nome com o nível de confiança. A detecção roda em todos os quadros; o OCR roda numa thread separada,
+  uma carta por vez, só para cartas ainda não identificadas e inteiras no quadro.
+- O painel à direita mostra a carta selecionada (clique nela) com os candidatos e o **inventário da sessão**: cada
+  carta física identificada (ALTA/MÉDIA) entra uma vez e é gravada em `results/inventario_<data-hora>.csv`.
+- A janela **Parametros** tem controles deslizantes (Canny, blur, área mínima, similaridade, transparência e
+  suavização) que valem no quadro seguinte.
+- Avisos automáticos: imagem escura (câmera tampada/índice errado), congelada (câmera virtual) ou desfocada.
+
+| Tecla | Ação |
+|---|---|
+| Q / Esc | sair |
+| Espaço | pausar / continuar |
+| S | salvar o quadro atual em `results/` |
+| O | liga/desliga o OCR (só detecção) |
+| M | muda a visualização (resultado, bordas, mapa de calor, comparação) |
+| R | reinicia o rastreamento |
+| C | próxima câmera |
+| L | limpa o inventário |
+| clique | seleciona uma carta |
+
+Desempenho medido: ~19 ms por quadro com o painel (capacidade de ≈ 50 quadros/s); 32 quadros/s com a webcam
+1280×720 desta máquina (limitada pela câmera). A interface completa (`app.py`) também abre a câmera, com o mesmo OCR
+em segundo plano.
+
+## Interface, controles e parâmetros
+
+**Aba Entrada:** lista de amostras, *Abrir imagem…*, *Abrir vídeo…*, câmera (índice + *Procurar*), *Parar*,
+*Analisar novamente* e *Salvar resultado* (grava `results/resultado_<data>.png` e `.json`).
+
+**Aba Parâmetros** (alterações reprocessam a imagem automaticamente; no vídeo valem a partir do próximo quadro):
+
+| Parâmetro | Padrão | Efeito |
+|---|---|---|
+| Maior lado da imagem de trabalho | 960 px | resolução do pré-processamento (velocidade × detalhe) |
+| CLAHE — limite de contraste | 2.0 | força da equalização local (sombras, luz desigual) |
+| Filtro gaussiano — kernel | 5 | suaviza ruído e textura da mesa antes do Canny |
+| Canny — limiar inferior / superior | 40 / 140 | sensibilidade das bordas |
+| Morfologia — kernel | 5 | fecha falhas no contorno da carta |
+| Área mínima da carta | 3 % | ignora objetos pequenos |
+| Tolerância da proporção 63:88 | 0.20 | quão "fora de proporção" um retângulo pode ser |
+| Ler o nome com OCR | ligado | desligar deixa só a detecção (mais rápido) |
+| Similaridade mínima com o catálogo | 0.72 | abaixo disso o resultado fica BAIXA (não identificado) |
+
+**Aba Visualização:** modo (Resultado, Bordas, Mapa de calor, Comparação), transparência do preenchimento,
+suavização dos cantos no vídeo e trajetória.
+
+**Cores:** verde = ALTA (nome exato), amarelo = MÉDIA (provável, confira), laranja = BAIXA (não identificada),
+azul = carta detectada sem leitura, magenta = carta selecionada. Clique numa carta para ver os detalhes; a barra
+inferior mostra a coordenada do mouse na interface e na imagem original.
+
+## Pipeline
+
+Detalhes e justificativas em [docs/PIPELINE.md](docs/PIPELINE.md).
+
+| # | Etapa | Implementação |
+|---|---|---|
+| 1 | Aquisição | `src/acquisition/sources.py` — imagem, vídeo, webcam (DirectShow/MSMF) |
+| 2 | Validação e preparação | extensão, tamanho, decodificação, resolução mínima, conversão cinza/BGRA → BGR |
+| 3 | Pré-processamento | redimensionamento com proporção → cinza → CLAHE → gaussiano → Canny → dilatação + fechamento |
+| 4 | Método de visão | contornos externos → quadriláteros com proporção de carta → homografia → ROI do nome → OCR → catálogo |
+| 5 | Interpretação | nível de confiança a partir do OCR e da similaridade; rastreamento por IoU no vídeo |
+| 6 | Elementos gráficos | camadas: preenchimento translúcido, contornos, cantos, ROI projetada, trajetória, rótulos, legenda |
+| 7 | Interface | Tkinter (`app.py`), processamento em thread separada |
+| 8 | Métricas | `src/metrics/` + `tools/avaliar.py` |
+| 9 | VLM | **não utilizado** (opcional no enunciado) — ver justificativa em [docs/PIPELINE.md](docs/PIPELINE.md#9-vlm) |
+
+![Etapas](docs/capturas/etapas_pipeline.jpg)
+
+## Relação com Computação Gráfica
+
+Implementados (8 dos 10 itens; o mínimo exigido é 4):
+
+| Item | Onde |
+|---|---|
+| Mapeamento de coordenadas modelo ↔ imagem ↔ interface | `visualization/mapping.py` (`ViewMapper`, `card_to_image`); espaço de trabalho → original em `PreprocessResult.to_original` |
+| Redimensionamento mantendo a proporção | `resize_keep_aspect` e letterbox do canvas |
+| Transformação de perspectiva, rotação e escala | `warp_card` (homografia), rotação 180° no OCR, ROI projetada de volta com a homografia inversa |
+| Composição por camadas e transparência | `draw_analysis` (mistura alfa só dentro dos polígonos) |
+| Cores, máscaras, mapa de calor e legenda | cores por nível, `heatmap_view` (densidade de bordas, COLORMAP_JET), legenda |
+| Contornos, pontos, linhas, trajetórias | contornos, cantos (o canto superior-esquerdo em branco), trajetória com esmaecimento |
+| Atualização em tempo real e suavização entre quadros | thread de vídeo/câmera; média móvel exponencial dos cantos (`tracker.py`) |
+| Seleção/recorte de ROI e comparação de etapas | ROI do nome; modo "Comparação lado a lado" (original × processada × bordas × resultado) |
+
+## Arquitetura e estrutura das pastas
+
+Diagrama e fluxo de dados em [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
+
+```
+scanner-cartas-visao/
+├── app.py                      # interface gráfica completa (ponto de entrada)
+├── camera.py                   # modo ao vivo: identificação em tempo real pela webcam
+├── src/
+│   ├── config.py               # caminhos relativos e parâmetros (dataclass Params)
+│   ├── pipeline.py             # orquestra as etapas para imagem e vídeo
+│   ├── synthetic.py            # gerador das cenas de teste com verdade de referência
+│   ├── acquisition/            # imagem, vídeo, câmera, validação e diagnóstico do sinal da câmera
+│   ├── preprocessing/          # pré-processamento do quadro e da ROI do OCR
+│   ├── models/                 # detector, OCR (+ OCR em segundo plano), catálogo, identificação, rastreamento
+│   ├── visualization/          # mapeamento de coordenadas e desenho em camadas
+│   └── metrics/                # IoU, CER, FPS
+├── data_samples/
+│   ├── imagens/                # 30 imagens de teste + verdade.json
+│   ├── video/                  # mesa_demo.mp4 + verdade.json
+│   ├── invalidos/              # arquivos propositalmente inválidos
+│   └── catalogo_cartas.csv.gz  # catálogo (nome EN, nome PT, tipo, custo)
+├── tests/                      # pytest (47 testes)
+├── tools/                      # gerar_amostras.py, avaliar.py, gerar_figuras.py
+├── results/                    # relatório de métricas, CSV, JSON e saídas anotadas
+├── docs/                       # pipeline, arquitetura, métricas, diário, uso de IA, roteiro, capturas
+├── requirements.txt
+├── pytest.ini
+└── .gitignore
+```
+
+Todos os caminhos são relativos à raiz (`src/config.py`), então o projeto funciona em qualquer pasta.
+
+## Métricas e resultados
+
+Metodologia e análise completas em [docs/METRICAS.md](docs/METRICAS.md); números brutos em
+[results/relatorio_metricas.md](results/relatorio_metricas.md) e [results/metricas_imagens.csv](results/metricas_imagens.csv).
+
+Conjunto de teste: 30 imagens identificadas (35 cartas) em 6 categorias — fácil, perspectiva/rotação, difícil
+(desfoque, ruído, luz), várias cartas, **limites** (casos em que se espera falha) e negativos (sem carta) — e um
+vídeo de 120 quadros com 3 cartas.
+
+| Métrica | Resultado |
+|---|---|
+| Detecção — precisão / revocação / F1 (IoU ≥ 0,5) | 0,969 / 0,886 / 0,925 |
+| IoU médio das detecções corretas | 0,966 |
+| OCR — CER médio (cartas detectadas) | 0,075 |
+| Identificação — acurácia top-1 | 93,5 % (100 % fora da categoria *limites*) |
+| Identificações erradas exibidas como ALTA/MÉDIA | **0** |
+| Vídeo — revocação por quadro / trocas de ID / nomes corretos | 1,000 / 0 / 3 de 3 |
+| Tempo por imagem (mediana, com OCR) | ≈ 370 ms |
+| Detecção sem OCR | ≈ 5 ms por imagem |
+| Vídeo — processamento (mediana) | ≈ 6 ms/quadro (≈ 150 quadros/s; picos de ~0,5–1 s no quadro em que roda o OCR) |
+
+## Exemplos de entrada e saída
+
+| Acerto: 3 cartas, PT e EN | Acerto difícil: desfoque (OCR "Nx born", MÉDIA) | Erro: cartas encostadas viram "uma carta deitada" |
+|---|---|---|
+| ![](docs/capturas/saida_multiplas_02.jpg) | ![](docs/capturas/saida_dificil_01.jpg) | ![](docs/capturas/saida_limite_03_cartas_encostadas.jpg) |
+| **Erro: fundo escuro — detecta a moldura interna, a ROI desloca e o OCR falha (BAIXA)** | **Reflexo no nome: lê "Armad:...." e ainda acerta (MÉDIA)** | **Negativo: objeto quadrado ignorado (proporção errada)** |
+| ![](docs/capturas/saida_limite_04_fundo_escuro.jpg) | ![](docs/capturas/saida_limite_06_reflexo_no_nome.jpg) | ![](docs/capturas/saida_negativo_02_objeto_quadrado.jpg) |
+
+## Limitações conhecidas
+- **Cartas encostadas** (sem espaço entre elas) formam um único contorno; duas cartas lado a lado têm quase a
+  proporção de uma carta deitada e geram um falso positivo.
+- **Fundo escuro** (mesma cor da borda preta da carta): o contorno encontrado é a moldura interna e a faixa do nome
+  fica deslocada.
+- **Carta pequena** (< ~3 % da imagem) ou **perspectiva extrema** (topo 60 % mais estreito que a base) não são detectadas.
+- **Desfoque forte** impede o OCR; reflexos sobre o nome degradam a leitura.
+- **Sobreposição** parcial (uma carta sobre a outra, mão na frente) não é tratada.
+- O layout da faixa do nome foi medido em cartas no formato moderno; cartas antigas, tokens, cartas divididas ou
+  com moldura especial podem ter o nome fora da ROI.
+- O conjunto de teste é **sintético** (com verdade de referência exata). Os resultados com fotos reais dependem da
+  câmera e da luz; o projeto de origem (JARVIS-MTG) foi validado com câmera real, mas este conjunto não inclui fotos
+  reais por causa dos direitos de imagem das ilustrações.
+- O OCR (~0,4–0,7 s por carta) é o gargalo: no modo ao vivo ele roda em segundo plano, uma carta por vez, então
+  com muitas cartas novas ao mesmo tempo o nome da última pode levar alguns segundos para aparecer.
+- O modo ao vivo foi testado com o vídeo de demonstração como fonte simulada e com a webcam real desta máquina, mas a
+  webcam estava tampada/sem luz no momento: **a identificação de cartas físicas pela câmera ainda precisa ser
+  conferida pela equipe** (e é um bom teste para a apresentação).
+
+## Ética e privacidade
+- Todo o processamento é **local**: nenhuma imagem é enviada para serviços externos; nenhum VLM ou API paga é usado.
+- As imagens e o vídeo de demonstração são **gerados por código** (`tools/gerar_amostras.py`): não contêm pessoas nem
+  ilustrações protegidas — apenas os nomes das cartas, que são dados factuais do catálogo.
+- Ao usar a webcam, nenhuma imagem é gravada em disco a menos que o usuário clique em *Salvar resultado* (ou tecle
+  S no modo ao vivo); o inventário da sessão grava só os nomes das cartas.
+- O resultado é apresentado como **sugestão** com nível de confiança; a interface avisa para conferir a carta física.
+
+## Fontes e créditos
+- **Origem do código:** adaptado do módulo `pc-scanner` do projeto JARVIS-MTG (projeto pessoal de Gabriel Rocha Silva). Arquivos
+  adaptados — e o que mudou — estão indicados no cabeçalho de cada módulo: `vision.py` → `card_detector.py` (agora
+  várias cartas + separação por erosão) e `preprocessing/ocr_prep.py`; `ocr.py` → `models/ocr.py`; `tracker.py`
+  → `models/tracker.py` (reduzido de ~1900 para ~120 linhas); `tests/synth.py` → `src/synthetic.py`.
+- **Catálogo de cartas:** dados da [Scryfall](https://scryfall.com/docs/api/bulk-data) (Oracle Cards e nomes em
+  português), exportados do banco do JARVIS-MTG. Magic: The Gathering, os nomes das cartas e símbolos são
+  propriedade da Wizards of the Coast; uso não comercial e educacional, conforme a
+  [Fan Content Policy](https://company.wizards.com/en/legal/fancontentpolicy).
+- **Bibliotecas:** [OpenCV](https://github.com/opencv/opencv) (Apache-2.0), [NumPy](https://numpy.org) (BSD-3),
+  [Pillow](https://python-pillow.org) (MIT-CMU), [pytest](https://pytest.org) (MIT), Tkinter (PSF).
+- **OCR:** [Tesseract](https://github.com/tesseract-ocr/tesseract) (Apache-2.0) e modelos
+  [tessdata_best](https://github.com/tesseract-ocr/tessdata_best) (Apache-2.0).
+- **Referências:** tutoriais de processamento de imagens do OpenCV
+  (<https://docs.opencv.org/5.0/py_tutorials/py_imgproc/py_table_of_contents_imgproc.html>); Zuiderveld, K.
+  *Contrast Limited Adaptive Histogram Equalization* (Graphics Gems IV, 1994); Canny, J. *A Computational Approach
+  to Edge Detection* (IEEE PAMI, 1986); Smith, R. *An Overview of the Tesseract OCR Engine* (ICDAR 2007).
+- **Fontes tipográficas** das amostras: Georgia Bold (Windows) ou DejaVu Serif, usadas apenas para gerar as imagens.
+
+## Uso de inteligência artificial
+Declarado em [docs/USO_DE_IA.md](docs/USO_DE_IA.md): ferramenta, finalidade, partes afetadas e como os resultados
+foram revisados e validados.
+
+## Equipe e contribuições
+| Integrante | Responsabilidades | Principais arquivos |
+|---|---|---|
+| Gabriel Rocha Silva | projeto de origem (JARVIS-MTG), aquisição, validação, interface e modo ao vivo | `src/acquisition/`, `app.py`, `camera.py` |
+| João Pedro Meira | pré-processamento, detecção, rastreamento e visualização | `src/preprocessing/`, `src/models/card_detector.py`, `src/models/tracker.py`, `src/visualization/` |
+| João Victor Gomes Pereira | OCR, catálogo, identificação, métricas e documentação | `src/models/ocr.py`, `catalog.py`, `identifier.py`, `src/metrics/`, `tools/`, `docs/` |

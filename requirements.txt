@@ -1,0 +1,6 @@
+# Dependências Python (versões mínimas). Versões exatas testadas: ver README, seção "Ambiente testado".
+opencv-python>=4.8      # processamento de imagens e visão computacional (Apache-2.0)
+numpy>=1.24             # matrizes (BSD-3)
+pillow>=10.1            # texto com acentos nos rótulos e geração das amostras (MIT-CMU / HPND)
+pytest>=7.4             # testes automatizados (MIT)
+# Fora do pip: Tesseract OCR 5.x com os idiomas "eng" e "por" (Apache-2.0). Ver README.

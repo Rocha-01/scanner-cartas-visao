@@ -1,0 +1,1165 @@
+[
+ {
+  "file": "facil_01.jpg",
+  "category": "fácil",
+  "cards": [
+   {
+    "name": "Trançado de Fogo",
+    "language": "pt",
+    "quad": [
+     [
+      289.8999938964844,
+      99.0
+     ],
+     [
+      712.0999755859375,
+      31.200000762939453
+     ],
+     [
+      806.9000244140625,
+      621.0
+     ],
+     [
+      384.6000061035156,
+      688.7999877929688
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "facil_02.jpg",
+  "category": "fácil",
+  "cards": [
+   {
+    "name": "Pegasus Stampede",
+    "language": "en",
+    "quad": [
+     [
+      343.29998779296875,
+      35.0
+     ],
+     [
+      781.7000122070312,
+      72.5999984741211
+     ],
+     [
+      729.2999877929688,
+      685.0
+     ],
+     [
+      290.79998779296875,
+      647.4000244140625
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "facil_03.jpg",
+  "category": "fácil",
+  "cards": [
+   {
+    "name": "Aposta Arriscada",
+    "language": "pt",
+    "quad": [
+     [
+      557.4000244140625,
+      76.69999694824219
+     ],
+     [
+      976.5999755859375,
+      57.79999923706055
+     ],
+     [
+      1003.0999755859375,
+      643.2999877929688
+     ],
+     [
+      583.9000244140625,
+      662.2000122070312
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "facil_04.jpg",
+  "category": "fácil",
+  "cards": [
+   {
+    "name": "Leap of Faith",
+    "language": "en",
+    "quad": [
+     [
+      389.70001220703125,
+      101.30000305175781
+     ],
+     [
+      798.0,
+      48.29999923706055
+     ],
+     [
+      872.0999755859375,
+      618.7000122070312
+     ],
+     [
+      463.70001220703125,
+      671.7000122070312
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "facil_05.jpg",
+  "category": "fácil",
+  "cards": [
+   {
+    "name": "Bladed Pinions",
+    "language": "en",
+    "quad": [
+     [
+      443.20001220703125,
+      59.20000076293945
+     ],
+     [
+      856.4000244140625,
+      83.69999694824219
+     ],
+     [
+      822.2000122070312,
+      660.7999877929688
+     ],
+     [
+      409.0,
+      636.2999877929688
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "facil_06.jpg",
+  "category": "fácil",
+  "cards": [
+   {
+    "name": "Guarda de Honra",
+    "language": "pt",
+    "quad": [
+     [
+      419.29998779296875,
+      31.799999237060547
+     ],
+     [
+      866.7999877929688,
+      63.099998474121094
+     ],
+     [
+      823.0,
+      688.2000122070312
+     ],
+     [
+      375.5,
+      656.9000244140625
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "facil_07.jpg",
+  "category": "fácil",
+  "cards": [
+   {
+    "name": "Oxidda Golem",
+    "language": "en",
+    "quad": [
+     [
+      394.0,
+      24.700000762939453
+     ],
+     [
+      840.0,
+      72.30000305175781
+     ],
+     [
+      773.5,
+      695.2999877929688
+     ],
+     [
+      327.3999938964844,
+      647.7000122070312
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "facil_08.jpg",
+  "category": "fácil",
+  "cards": [
+   {
+    "name": "Flourishing Defenses",
+    "language": "en",
+    "quad": [
+     [
+      416.5,
+      55.79999923706055
+     ],
+     [
+      833.0999755859375,
+      82.30000305175781
+     ],
+     [
+      796.0,
+      664.2000122070312
+     ],
+     [
+      379.3999938964844,
+      637.7000122070312
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "perspectiva_01.jpg",
+  "category": "perspectiva/rotação",
+  "cards": [
+   {
+    "name": "Knight Paladin",
+    "language": "pt",
+    "quad": [
+     [
+      384.3999938964844,
+      202.5
+     ],
+     [
+      686.5,
+      68.0
+     ],
+     [
+      912.5999755859375,
+      529.9000244140625
+     ],
+     [
+      576.5,
+      679.5999755859375
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "perspectiva_02.jpg",
+  "category": "perspectiva/rotação",
+  "cards": [
+   {
+    "name": "Armadura de Belbe",
+    "language": "pt",
+    "quad": [
+     [
+      550.0999755859375,
+      51.70000076293945
+     ],
+     [
+      861.9000244140625,
+      124.80000305175781
+     ],
+     [
+      775.7000122070312,
+      699.0
+     ],
+     [
+      372.29998779296875,
+      604.5
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "feltro"
+  }
+ },
+ {
+  "file": "perspectiva_03.jpg",
+  "category": "perspectiva/rotação",
+  "cards": [
+   {
+    "name": "Casca do Esfolador",
+    "language": "pt",
+    "quad": [
+     [
+      458.70001220703125,
+      90.9000015258789
+     ],
+     [
+      788.2000122070312,
+      72.0
+     ],
+     [
+      863.2000122070312,
+      646.7000122070312
+     ],
+     [
+      450.0,
+      670.4000244140625
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "perspectiva_04.jpg",
+  "category": "perspectiva/rotação",
+  "cards": [
+   {
+    "name": "Banho de luz",
+    "language": "pt",
+    "quad": [
+     [
+      385.1000061035156,
+      222.89999389648438
+     ],
+     [
+      631.4000244140625,
+      75.80000305175781
+     ],
+     [
+      929.7000122070312,
+      496.29998779296875
+     ],
+     [
+      613.7999877929688,
+      685.0
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "feltro"
+  }
+ },
+ {
+  "file": "perspectiva_05.jpg",
+  "category": "perspectiva/rotação",
+  "cards": [
+   {
+    "name": "Reprovação",
+    "language": "pt",
+    "quad": [
+     [
+      516.2000122070312,
+      84.0
+     ],
+     [
+      813.5999755859375,
+      111.19999694824219
+     ],
+     [
+      810.0999755859375,
+      660.2000122070312
+     ],
+     [
+      420.1000061035156,
+      624.5999755859375
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "perspectiva_06.jpg",
+  "category": "perspectiva/rotação",
+  "cards": [
+   {
+    "name": "Drenar Vigor",
+    "language": "pt",
+    "quad": [
+     [
+      500.29998779296875,
+      77.0
+     ],
+     [
+      821.7999877929688,
+      101.0999984741211
+     ],
+     [
+      820.0999755859375,
+      666.0
+     ],
+     [
+      417.79998779296875,
+      635.9000244140625
+     ]
+    ],
+    "upside_down": true
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "feltro"
+  }
+ },
+ {
+  "file": "dificil_01.jpg",
+  "category": "difícil",
+  "cards": [
+   {
+    "name": "Nyxborn Eidolon",
+    "language": "en",
+    "quad": [
+     [
+      402.70001220703125,
+      189.89999389648438
+     ],
+     [
+      724.5,
+      80.5999984741211
+     ],
+     [
+      877.2999877929688,
+      530.0999755859375
+     ],
+     [
+      555.5,
+      639.4000244140625
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 2.2,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "dificil_02.jpg",
+  "category": "difícil",
+  "cards": [
+   {
+    "name": "Evasão pelas Vielas",
+    "language": "pt",
+    "quad": [
+     [
+      415.70001220703125,
+      151.0
+     ],
+     [
+      765.5999755859375,
+      80.30000305175781
+     ],
+     [
+      864.2999877929688,
+      569.0
+     ],
+     [
+      514.4000244140625,
+      639.7000122070312
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 14,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "dificil_03.jpg",
+  "category": "difícil",
+  "cards": [
+   {
+    "name": "Patrulha da Feira",
+    "language": "pt",
+    "quad": [
+     [
+      529.0,
+      77.5999984741211
+     ],
+     [
+      871.5999755859375,
+      163.89999389648438
+     ],
+     [
+      751.0,
+      642.4000244140625
+     ],
+     [
+      408.3999938964844,
+      556.0999755859375
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.6,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "dificil_04.jpg",
+  "category": "difícil",
+  "cards": [
+   {
+    "name": "Raptor Aguilhodonte",
+    "language": "pt",
+    "quad": [
+     [
+      412.29998779296875,
+      190.0
+     ],
+     [
+      727.5,
+      89.5999984741211
+     ],
+     [
+      867.7000122070312,
+      530.0
+     ],
+     [
+      552.5,
+      630.4000244140625
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 1.2,
+   "noise": 8,
+   "light": 0.3,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "multiplas_01.jpg",
+  "category": "várias cartas",
+  "cards": [
+   {
+    "name": "Garras do Rio",
+    "language": "pt",
+    "quad": [
+     [
+      115.4000015258789,
+      123.0
+     ],
+     [
+      485.20001220703125,
+      80.4000015258789
+     ],
+     [
+      544.5999755859375,
+      597.0
+     ],
+     [
+      174.8000030517578,
+      639.5999755859375
+     ]
+    ],
+    "upside_down": false
+   },
+   {
+    "name": "Claim the Precious",
+    "language": "en",
+    "quad": [
+     [
+      686.9000244140625,
+      121.5999984741211
+     ],
+     [
+      1057.0,
+      81.4000015258789
+     ],
+     [
+      1113.0999755859375,
+      598.4000244140625
+     ],
+     [
+      743.0,
+      638.5999755859375
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "multiplas_02.jpg",
+  "category": "várias cartas",
+  "cards": [
+   {
+    "name": "Dilacerador de Madeira",
+    "language": "pt",
+    "quad": [
+     [
+      118.0,
+      158.0
+     ],
+     [
+      417.6000061035156,
+      183.5
+     ],
+     [
+      382.0,
+      602.0
+     ],
+     [
+      82.4000015258789,
+      576.5
+     ]
+    ],
+    "upside_down": false
+   },
+   {
+    "name": "Spider Manifestation",
+    "language": "en",
+    "quad": [
+     [
+      496.0,
+      125.5999984741211
+     ],
+     [
+      796.5,
+      134.60000610351562
+     ],
+     [
+      784.0,
+      554.4000244140625
+     ],
+     [
+      483.5,
+      545.4000244140625
+     ]
+    ],
+    "upside_down": false
+   },
+   {
+    "name": "Murro Selvagem",
+    "language": "pt",
+    "quad": [
+     [
+      912.4000244140625,
+      150.10000610351562
+     ],
+     [
+      1209.800048828125,
+      194.60000610351562
+     ],
+     [
+      1147.5999755859375,
+      609.9000244140625
+     ],
+     [
+      850.2000122070312,
+      565.4000244140625
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "feltro"
+  }
+ },
+ {
+  "file": "multiplas_03.jpg",
+  "category": "várias cartas",
+  "cards": [
+   {
+    "name": "Mothrider Cavalry",
+    "language": "en",
+    "quad": [
+     [
+      216.89999389648438,
+      85.0
+     ],
+     [
+      587.7999877929688,
+      117.0
+     ],
+     [
+      543.0999755859375,
+      635.0
+     ],
+     [
+      172.1999969482422,
+      603.0
+     ]
+    ],
+    "upside_down": false
+   },
+   {
+    "name": "Tirano da Discórdia",
+    "language": "pt",
+    "quad": [
+     [
+      701.2999877929688,
+      129.39999389648438
+     ],
+     [
+      1073.199951171875,
+      111.19999694824219
+     ],
+     [
+      1098.699951171875,
+      630.5999755859375
+     ],
+     [
+      726.7999877929688,
+      648.7999877929688
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "multiplas_04.jpg",
+  "category": "várias cartas",
+  "cards": [
+   {
+    "name": "Capanga Fanático",
+    "language": "pt",
+    "quad": [
+     [
+      146.10000610351562,
+      128.1999969482422
+     ],
+     [
+      442.70001220703125,
+      177.39999389648438
+     ],
+     [
+      373.8999938964844,
+      591.7999877929688
+     ],
+     [
+      77.30000305175781,
+      542.5999755859375
+     ]
+    ],
+    "upside_down": false
+   },
+   {
+    "name": "Military Intelligence",
+    "language": "en",
+    "quad": [
+     [
+      455.5,
+      179.3000030517578
+     ],
+     [
+      751.5999755859375,
+      127.0999984741211
+     ],
+     [
+      824.5,
+      540.7000122070312
+     ],
+     [
+      528.4000244140625,
+      592.9000244140625
+     ]
+    ],
+    "upside_down": false
+   },
+   {
+    "name": "Venomized Cat",
+    "language": "en",
+    "quad": [
+     [
+      822.4000244140625,
+      193.6999969482422
+     ],
+     [
+      1113.699951171875,
+      119.30000305175781
+     ],
+     [
+      1217.5999755859375,
+      526.2999877929688
+     ],
+     [
+      926.2999877929688,
+      600.7000122070312
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "feltro"
+  }
+ },
+ {
+  "file": "limite_01_carta_pequena.jpg",
+  "category": "limites",
+  "cards": [
+   {
+    "name": "Coordinated Charge",
+    "language": "en",
+    "quad": [
+     [
+      593.0,
+      280.6000061035156
+     ],
+     [
+      700.0,
+      290.0
+     ],
+     [
+      687.0,
+      439.3999938964844
+     ],
+     [
+      580.0,
+      430.0
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "limite_02_desfoque_extremo.jpg",
+  "category": "limites",
+  "cards": [
+   {
+    "name": "Cackling Observer",
+    "language": "en",
+    "quad": [
+     [
+      411.3999938964844,
+      102.5
+     ],
+     [
+      810.0999755859375,
+      60.599998474121094
+     ],
+     [
+      868.5999755859375,
+      617.5
+     ],
+     [
+      469.8999938964844,
+      659.4000244140625
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 5.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "limite_03_cartas_encostadas.jpg",
+  "category": "limites",
+  "cards": [
+   {
+    "name": "Archangel of Strife",
+    "language": "en",
+    "quad": [
+     [
+      313.8999938964844,
+      100.0
+     ],
+     [
+      686.0999755859375,
+      100.0
+     ],
+     [
+      686.0999755859375,
+      620.0
+     ],
+     [
+      313.8999938964844,
+      620.0
+     ]
+    ],
+    "upside_down": false
+   },
+   {
+    "name": "Véu de Pássaros",
+    "language": "pt",
+    "quad": [
+     [
+      686.0999755859375,
+      100.0
+     ],
+     [
+      1058.4000244140625,
+      100.0
+     ],
+     [
+      1058.4000244140625,
+      620.0
+     ],
+     [
+      686.0999755859375,
+      620.0
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "limite_04_fundo_escuro.jpg",
+  "category": "limites",
+  "cards": [
+   {
+    "name": "Knight of Sursi",
+    "language": "en",
+    "quad": [
+     [
+      502.1000061035156,
+      44.400001525878906
+     ],
+     [
+      894.2999877929688,
+      127.80000305175781
+     ],
+     [
+      777.9000244140625,
+      675.5999755859375
+     ],
+     [
+      385.70001220703125,
+      592.2000122070312
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "escuro"
+  }
+ },
+ {
+  "file": "limite_05_perspectiva_extrema.jpg",
+  "category": "limites",
+  "cards": [
+   {
+    "name": "Elvish Archdruid",
+    "language": "en",
+    "quad": [
+     [
+      565.5,
+      120.0
+     ],
+     [
+      714.5,
+      120.0
+     ],
+     [
+      826.0999755859375,
+      640.0
+     ],
+     [
+      453.8999938964844,
+      640.0
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "limite_06_reflexo_no_nome.jpg",
+  "category": "limites",
+  "cards": [
+   {
+    "name": "Armadura de Placas",
+    "language": "pt",
+    "quad": [
+     [
+      453.1000061035156,
+      56.20000076293945
+     ],
+     [
+      867.2999877929688,
+      85.19999694824219
+     ],
+     [
+      826.9000244140625,
+      663.7999877929688
+     ],
+     [
+      412.70001220703125,
+      634.7999877929688
+     ]
+    ],
+    "upside_down": false
+   }
+  ],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "negativo_01_mesa_vazia.jpg",
+  "category": "negativo",
+  "cards": [],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "madeira"
+  }
+ },
+ {
+  "file": "negativo_02_objeto_quadrado.jpg",
+  "category": "negativo",
+  "cards": [],
+  "conditions": {
+   "blur": 0.0,
+   "noise": 0.0,
+   "light": 0.0,
+   "bg": "feltro"
+  }
+ }
+]
