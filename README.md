@@ -228,7 +228,7 @@ scanner-cartas-visao/
 ├── tests/                      # pytest (47 testes)
 ├── tools/                      # gerar_amostras.py, avaliar.py, gerar_figuras.py
 ├── results/                    # relatório de métricas, CSV, JSON e saídas anotadas
-├── docs/                       # pipeline, arquitetura, métricas, diário, uso de IA, roteiro, capturas
+├── docs/                       # pipeline, arquitetura, métricas, diário, uso de IA, roteiro, capturas, apresentação
 ├── requirements.txt
 ├── pytest.ini
 └── .gitignore
@@ -310,6 +310,9 @@ vídeo de 120 quadros com 3 cartas.
   *Contrast Limited Adaptive Histogram Equalization* (Graphics Gems IV, 1994); Canny, J. *A Computational Approach
   to Edge Detection* (IEEE PAMI, 1986); Smith, R. *An Overview of the Tesseract OCR Engine* (ICDAR 2007).
 - **Fontes tipográficas** das amostras: Georgia Bold (Windows) ou DejaVu Serif, usadas apenas para gerar as imagens.
+
+## Apresentação
+[docs/apresentacao/Apresentacao_Scanner_de_Cartas.pptx](docs/apresentacao/Apresentacao_Scanner_de_Cartas.pptx) (também em [PDF](docs/apresentacao/Apresentacao_Scanner_de_Cartas.pdf)): 20 slides com notas do apresentador, cobrindo os 16 itens pedidos no enunciado. Roteiro da demonstração em [docs/ROTEIRO_APRESENTACAO.md](docs/ROTEIRO_APRESENTACAO.md).
 
 ## Uso de inteligência artificial
 Declarado em [docs/USO_DE_IA.md](docs/USO_DE_IA.md): ferramenta, finalidade, partes afetadas e como os resultados
