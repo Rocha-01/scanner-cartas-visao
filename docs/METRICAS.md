@@ -88,6 +88,41 @@ Continuam falhando, como esperado: carta pequena (1,7 % da imagem), desfoque ext
 | limites | 5 | 2 | 2 | 80 % |
 | negativo | 0 | 0 | 0 | — |
 
+## 2b. Câmera ao vivo (gravação da equipe + câmera simulada)
+
+**Gravação da equipe** (65 s capturados da tela, app no modo câmera): mostrou cartas "fantasmas" na textura da mesa,
+a carta real trocando de número e o nome sumindo. O painel "1. Original" do modo comparação (quadros 974–1867)
+contém a imagem limpa da câmera e foi usado para medir:
+
+| Medida (899 quadros limpos) | Antes | Depois |
+|---|---|---|
+| Quadros com detecção falsa | 111 (12 %) | **0** |
+| Números (IDs) diferentes dados à carta real | 6 | 2 |
+
+No trecho em modo "Resultado" (620 quadros) as detecções falsas caíram de 419 para 138; as restantes vêm dos
+contornos azuis desenhados pela versão antiga e gravados no vídeo (não existem numa câmera real).
+
+**Câmera simulada** (`tools/gerar_amostras.py`): cartas reais (Forgeborn Oreads, Thirst for Meaning, Rakdos Charm,
+recortadas da foto da grade) sobre mesa com textura de carpete, área iluminada e tigela branca; ruído, desfoque,
+JPEG 55, tremor e variação de exposição; 200 quadros avaliados **em tempo real** (20 quadros/s, OCR em segundo plano).
+
+| Vídeo | Carta | Nome certo (% dos quadros) | Nome errado | 1º nome | IDs |
+|---|---|---|---|---|---|
+| longe (~170 px) | Forgeborn Oreads | 0 % (aviso "aproxime a carta") | 0 | — | 1 |
+| longe | Thirst for Meaning | 45,9 % | 0 | 3,5 s | 1 |
+| longe | Rakdos Charm (deitada, encostada na área clara) | 0 % | 0 | — | 3 |
+| perto (~250 px) | Forgeborn Oreads | **77,5 %** | 0 | 2,2 s | 1 |
+| perto | Thirst for Meaning | 46,6 % | 0 | 3,5 s | 1 |
+| perto | Rakdos Charm | 0 % | 0 | — | 2 |
+| | **quadros com detecção falsa** | longe 0 de 200 · perto 0 de 200 (antes: **130 de 200**) | | | |
+
+Avaliação em tempo real: as porcentagens variam alguns pontos entre execuções (Forgeborn de perto: 77,5–82 %). Tempo por quadro na câmera: 66 ms → **25 ms**, depois de trocar as 5 erosões da separação de cartas unidas por uma transformada de distância sobre o recorte da mancha.
+
+Evolução nesta rodada (câmera simulada, longe): detecções falsas 130 → 3 (filtro de solidez) → 0–1 (confirmação em 3
+quadros); uma versão intermediária exibiu nome errado (17 quadros "See Red"/"Canal"; depois 162 quadros "Ready",
+casado com o fragmento "Oready") — corrigido com similaridade mínima 0,82 e casamento aproximado só para nomes com
+≥ 8 letras. Versão final: **0 nomes errados**.
+
 ## 3. Desempenho
 
 | Medida | Valor |
@@ -107,7 +142,7 @@ foto de produto o tempo caiu de 11,6 s para 4,5 s depois dessas duas medidas.
 
 | Configuração | Precisão | Revocação | F1 | IoU médio |
 |---|---|---|---|---|
-| **padrão** (blur 5, Canny 40/140, CLAHE 2, morfologia 5) | 0,943 | 0,943 | 0,943 | 0,968 |
+| **padrão** (blur 5, Canny 40/140, CLAHE 2, morfologia 5) | 0,971 | 0,943 | 0,957 | 0,968 |
 | sem blur (kernel 1) | 1,000 | 0,886 | 0,939 | 0,969 |
 | Canny sensível (10/40) | 0,939 | 0,886 | 0,912 | 0,971 |
 | Canny rígido (150/300) | 0,889 | 0,914 | 0,901 | 0,928 |

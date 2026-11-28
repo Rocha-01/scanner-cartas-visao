@@ -73,7 +73,7 @@ class Inventory:
                 continue
             self._seen.add(key)
             b = ident.best
-            row = {"hora": time.strftime("%H:%M:%S"), "id": c.card_id, "nome_en": b.card.name_en,
+            row = {"hora": time.strftime("%H:%M:%S"), "id": c.card_id, "nome_lido": b.matched_name, "nome_en": b.card.name_en,
                    "nome_pt": b.card.name_pt, "nivel": ident.level.value, "similaridade": round(b.score, 3),
                    "ocr": ident.ocr_text}
             self.rows.append(row)
@@ -261,7 +261,7 @@ class LiveScanner:
         for row in self.inventory.rows[-max_rows:]:
             lvl = Level.HIGH if row["nivel"] == Level.HIGH.value else Level.MEDIUM
             cv2.rectangle(panel, (x0, y + 5), (x0 + 9, y + lh - 5), LEVEL_COLORS[lvl], -1)
-            name = row["nome_pt"] or row["nome_en"]
+            name = row["nome_lido"]          # como está na carta (o idioma em que foi lida)
             blit(panel, text_sprite(f"#{row['id']} {name[:28]}", size, (235, 235, 235), pad=2), x0 + 16, y)
             y += lh
         y = h - 3 * lh - 8
@@ -334,8 +334,8 @@ class LiveScanner:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--camera", type=int, default=0, help="índice da câmera (padrão 0)")
-    ap.add_argument("--largura", type=int, default=1280)
-    ap.add_argument("--altura", type=int, default=720)
+    ap.add_argument("--largura", type=int, default=1920)
+    ap.add_argument("--altura", type=int, default=1080)
     ap.add_argument("--video", help="usa um arquivo de vídeo no lugar da câmera (teste sem webcam)")
     ap.add_argument("--listar", action="store_true", help="lista as câmeras e sai")
     ap.add_argument("--sem-ocr", action="store_true", help="só detecção e rastreamento")

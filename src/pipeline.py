@@ -24,6 +24,7 @@ from .preprocessing.pipeline import PreprocessResult, preprocess_frame
 
 
 OCR_WORKERS = 4
+GOOD_CARD_PX = 220      # abaixo disso a leitura pela câmera é instável (medido na câmera simulada: ~170 px)
 MIN_CARD_PX = 120       # largura mínima da carta: cartas de ~95 px (fotos reais) só davam lixo; as de ~160 px (vídeo) são legíveis
 
 
@@ -49,6 +50,7 @@ class CardResult:
     identification: Identification | None
     trajectory: list[tuple[float, float]] = field(default_factory=list)
     ocr_pending: bool = False             # leitura em andamento em segundo plano (modo ao vivo)
+    hint: str = ""                        # orientação ao usuário quando não dá para ler (ex.: "aproxime a carta")
 
     @property
     def level(self) -> Level:
@@ -126,29 +128,47 @@ class ScannerPipeline:
 
         t0 = time.perf_counter()
         cards, ocr_budget = [], max_ocr_per_frame
-        for t in sorted(tracks, key=lambda t: t.track_id):
-            warped, h_inv = warp_card(frame, t.quad, ordered=True)
+        # só trilhas confirmadas (vistas em 3 quadros) aparecem e são lidas; prioridade para quem ainda não tem nome
+        visible = [t for t in tracks if t.confirmed]
+        order = sorted(visible, key=lambda t: (t.identification is not None and t.identification.best is not None,
+                                               t.ocr_attempts, t.track_id))
+        warps = {t.track_id: warp_card(frame, t.quad, ordered=True) for t in visible}
+        for t in order:
+            warped, _ = warps[t.track_id]
             if (params.ocr_enabled and ocr_budget > 0 and t.needs_ocr and self.identifier.available
                     and not touches_border(t.quad, frame.shape)    # carta cortada pela borda: espera entrar
                     and not too_small(t.quad)):                    # longe demais da câmera: nome ilegível
+                stage = t.ocr_attempts % self.identifier.N_STAGES  # cada leitura tenta uma etapa diferente
                 if runner is None:
-                    self._apply(t, self.identifier.identify(warped, params.min_match_score))
-                    warped, h_inv = warp_card(frame, t.quad, ordered=True)   # a orientação pode ter mudado
+                    self._apply(t, self.identifier.identify(warped, params.min_match_score, stage))
+                    warps[t.track_id] = warp_card(frame, t.quad, ordered=True)   # a orientação pode ter mudado
                     started = True
                 else:
-                    started = runner.submit(t.track_id, warped, params.min_match_score)
+                    started = runner.submit(t.track_id, warped, params.min_match_score, stage)
                 if started:
                     t.ocr_attempts += 1
                     t.frames_since_ocr = 0
                     ocr_budget -= 1
+        for t in sorted(visible, key=lambda t: t.track_id):
+            warped, h_inv = warps[t.track_id]
             ident = t.identification if params.ocr_enabled else None
             pending = bool(runner and params.ocr_enabled and runner.is_pending(t.track_id))
+            hint = ""
+            if params.ocr_enabled and (ident is None or ident.best is None):
+                width = min(side_lengths(order_points(t.quad)))
+                if width < MIN_CARD_PX:
+                    hint = "aproxime a carta"
+                elif width < GOOD_CARD_PX and t.ocr_attempts >= 2:
+                    hint = "aproxime a carta (nome pequeno)"
+                elif touches_border(t.quad, frame.shape):
+                    hint = "carta cortada pela borda"
             cards.append(CardResult(t.track_id, t.quad.copy(), t.detection, warped, h_inv, ident, list(t.history),
-                                    pending))
+                                    pending, hint))
         timings["perspectiva+ocr"] = (time.perf_counter() - t0) * 1000
         return FrameAnalysis(frame, pre, cards, timings, self._message(cards, params))
 
     def _apply(self, track, ident: Identification) -> None:
+        ident = self.tracker.vote(track, ident)          # consenso entre leituras de quadros diferentes
         if better(track.identification, ident) is ident:
             self.tracker.set_identification(track, ident)
 
@@ -163,7 +183,8 @@ class ScannerPipeline:
 
     def _async_runner(self) -> AsyncIdentifier:
         if self._async is None:
-            self._async = AsyncIdentifier(self.identifier)
+            self._async = AsyncIdentifier(self.identifier,
+                                          alive=lambda tid: any(t.track_id == tid for t in self.tracker.tracks))
         return self._async
 
     def close(self) -> None:

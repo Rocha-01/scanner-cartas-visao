@@ -112,9 +112,9 @@ python app.py --camera 0
 
 python camera.py                                          # MODO AO VIVO: identificação em tempo real pela webcam
 python camera.py --camera 1                               # outra câmera (python camera.py --listar mostra quais existem)
-python camera.py --video data_samples/video/mesa_demo.mp4 # simula a webcam com o vídeo de demonstração
+python camera.py --video data_samples/video/camera_simulada_perto.mp4 # webcam simulada (cartas reais, mesa de carpete)
 
-python -m pytest                                          # 53 testes automatizados
+python -m pytest                                          # 57 testes automatizados
 python tools/avaliar.py                                   # recalcula as métricas -> results/
 python tools/gerar_amostras.py                            # recria as amostras sintéticas (determinístico)
 python tools/gerar_figuras.py                             # recria as figuras de docs/capturas
@@ -134,7 +134,14 @@ cartas sobre um fundo liso e contrastante, com um espaço entre elas e boa luz, 
   carta física identificada (ALTA/MÉDIA) entra uma vez e é gravada em `results/inventario_<data-hora>.csv`.
 - A janela **Parametros** tem controles deslizantes (Canny, blur, área mínima, similaridade, transparência e
   suavização) que valem no quadro seguinte.
-- Avisos automáticos: imagem escura (câmera tampada/índice errado), congelada (câmera virtual) ou desfocada.
+- Avisos automáticos: imagem escura (câmera tampada/índice errado), congelada (câmera virtual) ou desfocada; no
+  rótulo da carta, **"aproxime a carta"** quando ela está pequena demais para ler o nome.
+- Robustez (corrigida a partir de uma gravação da câmera da equipe): manchas da textura da mesa não viram mais
+  "carta" (filtro de **solidez** do contorno); uma carta só aparece depois de vista em **3 quadros**; se ela some por
+  instantes (mão na frente) e volta no mesmo lugar, **mantém o número e o nome** (reidentificação); o OCR lê em
+  **etapas curtas** (~1–2 s cada, 2 leituras ao mesmo tempo) e **duas leituras concordando** confirmam o nome.
+- **Dica de uso:** a câmera abre em 1920×1080 quando suporta. Para ler o nome, a carta precisa ter **≈ 220 px ou mais
+  de largura** na imagem — numa webcam a ~40–50 cm da mesa, isso é a carta ocupando ~1/6 da largura da imagem.
 
 | Tecla | Ação |
 |---|---|
@@ -169,7 +176,7 @@ em segundo plano.
 | Área mínima da carta | 3 % | ignora objetos pequenos |
 | Tolerância da proporção 63:88 | 0.20 | quão "fora de proporção" um retângulo pode ser |
 | Ler o nome com OCR | ligado | desligar deixa só a detecção (mais rápido) |
-| Similaridade mínima com o catálogo | 0.72 | abaixo disso o resultado fica BAIXA (não identificado) |
+| Similaridade mínima com o catálogo | 0.82 | abaixo disso o resultado fica BAIXA (não identificado) |
 
 **Aba Visualização:** modo (Resultado, Bordas, Mapa de calor, Comparação), transparência do preenchimento,
 suavização dos cantos no vídeo e trajetória.
@@ -234,7 +241,7 @@ scanner-cartas-visao/
 │   ├── video/                  # mesa_demo.mp4 + verdade.json
 │   ├── invalidos/              # arquivos propositalmente inválidos
 │   └── catalogo_cartas.csv.gz  # catálogo (nome EN, nome PT, tipo, custo)
-├── tests/                      # pytest (53 testes, inclui fotos reais)
+├── tests/                      # pytest (57 testes, inclui fotos reais e câmera)
 ├── tools/                      # gerar_amostras.py, avaliar.py, gerar_figuras.py
 ├── results/                    # relatório de métricas, CSV, JSON e saídas anotadas
 ├── docs/                       # pipeline, arquitetura, métricas, diário, uso de IA, roteiro, capturas, apresentação
@@ -266,14 +273,29 @@ melhorias desta versão, **nenhuma** das 22 cartas reais era identificada.
 
 | Métrica | Resultado |
 |---|---|
-| Detecção — precisão / revocação / F1 (IoU ≥ 0,5) | 0,943 / 0,943 / 0,943 |
+| Detecção — precisão / revocação / F1 (IoU ≥ 0,5) | 0,971 / 0,943 / 0,957 |
 | IoU médio das detecções corretas | 0,968 |
 | Identificação — acurácia top-1 | 97,0 % |
 | Identificações erradas exibidas como ALTA/MÉDIA | **0** |
-| Vídeo (120 quadros) — revocação por quadro / trocas de ID / nomes corretos | 1,000 / 0 / 3 de 3 |
+| Vídeo (120 quadros) — revocação por quadro / trocas de ID / nomes corretos | 0,986 / 0 / 3 de 3 |
 
 **Desempenho:** detecção ≈ 25 ms por imagem; OCR ≈ 0,3–1 s por carta (várias cartas em paralelo): ≈ 4,6 s para a foto de
 5 cartas e ≈ 12 s para a grade de 15; modo ao vivo ≈ 12 ms por quadro (o OCR roda em segundo plano).
+
+**3. Câmera ao vivo simulada** — webcam simulada a partir de cartas **reais** (recortadas da foto da grade) sobre uma
+mesa com textura de carpete e área iluminada, com ruído, desfoque, JPEG, tremor e variação de exposição; avaliada em
+tempo real (20 quadros/s, OCR em segundo plano). Reproduz o cenário da gravação da equipe.
+
+| Medida | Antes | Agora |
+|---|---|---|
+| Quadros com detecção falsa (carta "fantasma" na textura) | 130 de 200 | **0 de 200** (longe e perto) |
+| Gravação real da equipe (painel limpo, 899 quadros): quadros com detecção falsa | 111 | **0** |
+| Nomes errados exibidos | 0 (versões intermediárias desta rodada chegaram a 162 quadros — ver diário) | **0** |
+| Carta a ~250 px (perto): quadros com o nome certo / 1º nome | — | Forgeborn Oreads 78 % / 2,2 s; Thirst for Meaning 47 % / 3,5 s |
+| Carta a ~170 px (longe, como na gravação) | — | Thirst for Meaning 46 %; Forgeborn Oreads não lida (rótulo pede "aproxime a carta") |
+| Tempo por quadro (detecção + rastreamento) | 66 ms | **25 ms** |
+
+Por ser em tempo real, as porcentagens variam alguns pontos entre execuções (ex.: Forgeborn de perto 77,5–82 %).
 
 ## Exemplos de entrada e saída
 
@@ -294,11 +316,14 @@ melhorias desta versão, **nenhuma** das 22 cartas reais era identificada.
 - **Desfoque forte** impede o OCR; reflexos sobre o nome degradam a leitura.
 - O conjunto real ainda é pequeno (7 imagens); vale acrescentar fotos tiradas pela equipe com a câmera da
   apresentação (`data_samples/imagens/` + `verdade_reais.json`) e rodar `tools/avaliar.py`.
-- O OCR (~0,4–0,7 s por carta) é o gargalo: no modo ao vivo ele roda em segundo plano, uma carta por vez, então
-  com muitas cartas novas ao mesmo tempo o nome da última pode levar alguns segundos para aparecer.
-- O modo ao vivo foi testado com o vídeo de demonstração como fonte simulada e com a webcam real desta máquina, mas a
-  webcam estava tampada/sem luz no momento: **a identificação de cartas físicas pela câmera ainda precisa ser
-  conferida pela equipe** (e é um bom teste para a apresentação).
+- **Câmera longe:** com a carta abaixo de ~220 px de largura, o nome tem ~10 px e a leitura fica instável — o sistema
+  não inventa nome, mas pode não identificar (aviso "aproxime a carta").
+- **Carta encostada em objeto claro ou na área iluminada da mesa:** o contorno dela se funde com o objeto e é
+  rejeitado junto (Rakdos Charm deitada ao lado da tigela, na câmera simulada).
+- O OCR é o gargalo: no modo ao vivo ele roda em segundo plano (2 leituras ao mesmo tempo, em etapas), então com
+  muitas cartas novas o nome da última pode levar alguns segundos.
+- A gravação da câmera da equipe tinha cartas pequenas (~140 px) e foi capturada da tela; as métricas de leitura
+  pela câmera vêm da câmera simulada. **Vale repetir o teste com cartas físicas mais perto da câmera.**
 
 ## Ética e privacidade
 - Todo o processamento é **local**: nenhuma imagem é enviada para serviços externos; nenhum VLM ou API paga é usado.

@@ -104,7 +104,9 @@ class CameraSource:
 
     is_live = True
 
-    def __init__(self, index: int = 0, width: int = 1280, height: int = 720):
+    def __init__(self, index: int = 0, width: int = 1920, height: int = 1080):
+        # 1080p quando a câmera suporta (a câmera usa a maior resolução que tiver até esse valor): 1,5x mais pixels
+        # em cada carta do que 720p — o nome de uma carta a ~50 cm da câmera fica legível para o OCR
         self.name = f"Câmera {index}"
         self.cap = _open_camera(index)
         if self.cap is None:

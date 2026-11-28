@@ -8,6 +8,8 @@ Saídas (caminhos relativos à raiz do projeto):
     data_samples/video/mesa_demo.mp4    vídeo de 6 s com 3 cartas em movimento
     data_samples/video/verdade.json     posição e ID de cada carta em cada quadro
     data_samples/invalidos/             arquivos propositalmente inválidos (teste de tratamento de erros)
+    data_samples/video/camera_simulada.mp4  "webcam" simulada: cartas REAIS pequenas sobre mesa de carpete, com
+                                        ruído, desfoque, JPEG, tremor e variação de exposição (+ camera_simulada.json)
 
 O gerador é determinístico (sementes fixas): rodar de novo produz os mesmos arquivos.
 """
@@ -133,6 +135,80 @@ def make_video(catalog: CardCatalog, seconds: float = 6.0, fps: int = 20) -> Non
     print(f"vídeo: {path} ({n_frames} quadros)")
 
 
+def carpet_table(w: int, h: int, seed: int = 11) -> np.ndarray:
+    """Mesa escura com textura de carpete, uma área iluminada por um abajur e a borda de uma tigela branca.
+
+    Reproduz o cenário da gravação da câmera da equipe em que a textura iluminada virava "carta" falsa.
+    """
+    rng = np.random.default_rng(seed)
+    fine = rng.normal(0, 22, (h, w)).astype(np.float32)
+    fine = cv2.GaussianBlur(fine, (0, 0), 1.1)
+    coarse = cv2.resize(rng.normal(0, 10, (h // 16, w // 16)).astype(np.float32), (w, h), interpolation=cv2.INTER_CUBIC)
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    lamp = np.exp(-(((xx - 0.22 * w) / (0.25 * w)) ** 2 + ((yy - 0.62 * h) / (0.32 * h)) ** 2)) * 70
+    gray = 38 + fine * (0.6 + lamp / 70) + coarse + lamp
+    img = np.clip(np.stack([gray * 0.95, gray * 0.97, gray], axis=-1), 0, 255).astype(np.uint8)
+    cv2.ellipse(img, (int(0.25 * w), -int(0.18 * h)), (int(0.22 * w), int(0.3 * h)), 0, 0, 180, (225, 225, 230), -1)
+    return img
+
+
+def real_card_images() -> tuple[list[str], list[np.ndarray]]:
+    """Cartas reais recortadas (e corrigidas pela homografia) da foto da grade digitalizada."""
+    from src.acquisition import load_image
+    from src.config import SAMPLE_IMAGES, Params
+    from src.models.card_detector import detect_cards, warp_card
+    from src.preprocessing import preprocess_frame
+
+    img = load_image(SAMPLE_IMAGES / "91xdX91Fg6L.jpg")
+    p = Params()
+    dets = detect_cards(preprocess_frame(img, p), img, p)
+    wanted = {6: "Forgeborn Oreads", 13: "Thirst for Meaning", 14: "Rakdos Charm"}   # posições na grade (0 = 1ª)
+    names, cards = [], []
+    for idx, name in wanted.items():
+        cards.append(warp_card(img, dets[idx].quad)[0])
+        names.append(name)
+    return names, cards
+
+
+def make_camera_sim(seconds: float = 10.0, fps: int = 20, name: str = "camera_simulada", scale: float = 1.0) -> None:
+    """`scale`: tamanho das cartas (1.0 = ~170 px de largura, como na gravação da equipe; 1.45 = ~250 px)."""
+    SAMPLE_VIDEOS.mkdir(parents=True, exist_ok=True)
+    w, h = 1280, 720
+    names, cards = real_card_images()
+    table = carpet_table(w, h)
+    rng = np.random.default_rng(5)
+    path = SAMPLE_VIDEOS / f"{name}.mp4"
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (w, h))
+    n = int(seconds * fps)
+    frames_truth = []
+    for f in range(n):
+        t = f / fps
+        objs = [(0, (1040, 360), 250 * scale, 4)]                             # parada desde o início
+        if t >= 2.0:                                                          # desliza da esquerda até o meio
+            k = min(1.0, (t - 2.0) / 2.0)
+            objs.append((1, (-160 + 860 * k, 400), 240 * scale, -8 + 10 * k))
+        if t >= 5.5:                                                          # colocada de repente (mão)
+            objs.append((2, (330, 250 + 40 * (scale - 1)), 230 * scale, 90))
+        img = table.copy()
+        truth = []
+        for obj_id, center, height, angle in objs:
+            jitter = rng.normal(0, 1.2, 2)                                    # tremor da câmera/mão
+            corners = card_corners(np.array(center) + jitter, height, angle + rng.normal(0, 0.3))
+            img = paste_card(img, cards[obj_id], corners)
+            inside = bool((corners[:, 0] > 0).all() and (corners[:, 0] < w).all())
+            truth.append({"id": obj_id + 1, "name": names[obj_id], "quad": corners.round(1).tolist(), "inteira": inside})
+        gain = 1.0 + 0.05 * np.sin(f / 7.0)                                   # exposição automática variando
+        img = cv2.GaussianBlur(np.clip(img.astype(np.float32) * gain, 0, 255).astype(np.uint8), (0, 0), 0.9)
+        img = np.clip(img.astype(np.float32) + rng.normal(0, 6, img.shape), 0, 255).astype(np.uint8)
+        ok, buf = cv2.imencode(".jpg", img, [cv2.IMWRITE_JPEG_QUALITY, 55])   # compressão da webcam
+        writer.write(cv2.imdecode(buf, cv2.IMREAD_COLOR))
+        frames_truth.append(truth)
+    writer.release()
+    (SAMPLE_VIDEOS / f"{name}.json").write_text(
+        json.dumps({"fps": fps, "names": names, "frames": frames_truth}, ensure_ascii=False), encoding="utf-8")
+    print(f"câmera simulada: {path} ({n} quadros)")
+
+
 def make_invalid() -> None:
     d = DATA_SAMPLES / "invalidos"
     d.mkdir(parents=True, exist_ok=True)
@@ -147,4 +223,6 @@ if __name__ == "__main__":
     cat = CardCatalog.load(CATALOG_FILE)
     make_images(cat)
     make_video(cat)
+    make_camera_sim()
+    make_camera_sim(name="camera_simulada_perto", scale=1.45)
     make_invalid()

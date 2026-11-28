@@ -8,14 +8,15 @@
 
 from __future__ import annotations
 
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass, field
 
 import numpy as np
 
 from ..metrics.geometry import quad_iou
 from .card_detector import CardDetection, order_points, upright_corners
-from .identifier import Identification, Level
+from .identifier import MIN_FUZZY_NAME, Identification, Level
+from .text import compact
 
 
 @dataclass
@@ -29,6 +30,13 @@ class Track:
     misses: int = 0
     ocr_attempts: int = 0
     frames_since_ocr: int = 10 ** 6
+    votes: Counter = field(default_factory=Counter)        # carta candidata -> nº de leituras que apontaram para ela
+    vote_match: dict = field(default_factory=dict)         # carta candidata -> melhor Match visto
+
+    @property
+    def confirmed(self) -> bool:
+        """Vista em pelo menos 3 quadros: só então aparece e vai para o OCR (manchas de textura "piscam")."""
+        return self.age >= MIN_TRACK_AGE
 
     @property
     def center(self) -> tuple[float, float]:
@@ -48,8 +56,12 @@ class Track:
             return False
         if ident is not None and ident.level == Level.MEDIUM:      # tenta confirmar, com menos frequência
             return self.ocr_attempts < 4 and self.frames_since_ocr >= 30
-        # tenta logo que a trilha fica estável (2 quadros) e depois a cada 15 quadros, no máximo 6 vezes
-        return self.age >= 2 and self.ocr_attempts < 6 and self.frames_since_ocr >= 15
+        # leitura em etapas (ver CardIdentifier.identify): uma etapa a cada 10 quadros, até 2 voltas completas
+        return self.confirmed and self.ocr_attempts < 8 and self.frames_since_ocr >= 10
+
+
+MIN_TRACK_AGE = 2           # quadros confirmando a trilha além do primeiro
+GRAVE_FRAMES = 60           # por quantos quadros uma trilha perdida pode ser "ressuscitada" com o mesmo ID e nome
 
 
 def _align(prev: np.ndarray, new: np.ndarray) -> np.ndarray:
@@ -68,10 +80,12 @@ class CardTracker:
         self.iou_threshold = iou_threshold
         self.max_misses = max_misses
         self.tracks: list[Track] = []
+        self.graveyard: list[tuple[int, Track]] = []       # (quadros desde que sumiu, trilha)
         self._next_id = 1
 
     def reset(self) -> None:
         self.tracks.clear()
+        self.graveyard.clear()
         self._next_id = 1
 
     def update(self, detections: list[CardDetection], smoothing: float) -> list[Track]:
@@ -103,15 +117,57 @@ class CardTracker:
             if ti not in used_t:
                 t.misses += 1
                 t.frames_since_ocr += 1
+        lost = [t for t in self.tracks if t.misses > self.max_misses]
         self.tracks = [t for t in self.tracks if t.misses <= self.max_misses]
+        # trilhas perdidas que já tinham nome vão para o "cemitério" por alguns quadros
+        self.graveyard = [(age + 1, t) for age, t in self.graveyard if age + 1 <= GRAVE_FRAMES]
+        self.graveyard += [(0, t) for t in lost if t.identification is not None or t.votes]
 
         for di, d in enumerate(detections):
             if di not in used_d:
-                t = Track(self._next_id, upright_corners(d.quad).copy(), d)
+                t = self._revive(d) or Track(self._next_id, upright_corners(d.quad).copy(), d)
+                if t.track_id == self._next_id:
+                    self._next_id += 1
                 t.history.append(t.center)
                 self.tracks.append(t)
-                self._next_id += 1
         return [t for t in self.tracks if t.misses == 0]
+
+    def _revive(self, d: CardDetection) -> Track | None:
+        """Reidentificação: a carta sumiu por alguns quadros (mão na frente, reflexo, detecção falhou) e reapareceu
+        no mesmo lugar — volta com o MESMO ID, o nome já lido e os votos, em vez de recomeçar a leitura do zero."""
+        best, best_iou = None, 0.3
+        for i, (_, t) in enumerate(self.graveyard):
+            iou = quad_iou(t.quad, d.quad)
+            if iou > best_iou:
+                best, best_iou = i, iou
+        if best is None:
+            return None
+        _, t = self.graveyard.pop(best)
+        t.quad = _align(t.quad, order_points(d.quad)) if t.orientation_locked else upright_corners(d.quad).copy()
+        t.detection, t.misses, t.age = d, 0, max(t.age, MIN_TRACK_AGE)
+        return t
+
+    @staticmethod
+    def vote(track: Track, ident: Identification) -> Identification:
+        """Consenso entre leituras: cada leitura vota na carta mais parecida (similaridade ≥ 0,80, mesmo que o nível
+        dela seja BAIXA). Duas leituras independentes — de etapas diferentes, em quadros diferentes — apontando a
+        mesma carta, sem outra carta com 2 votos, confirmam o nome como MÉDIA."""
+        if not ident.candidates or ident.candidates[0].score < 0.80:
+            return ident
+        top = ident.candidates[0]
+        if not top.exact and len(compact(top.matched_name)) < MIN_FUZZY_NAME:
+            return ident                       # mesma regra do classify: nome curto só vale se lido exatamente
+        key = top.card.name_en
+        track.votes[key] += 1
+        if key not in track.vote_match or top.score > track.vote_match[key].score:
+            track.vote_match[key] = top
+        rivals = [k for k, n in track.votes.items() if k != key and n >= 2]
+        if ident.level in (Level.LOW, Level.NONE) and track.votes[key] >= 2 and not rivals:
+            n = track.votes[key]
+            return Identification(Level.MEDIUM, f"Confirmado por {n} leituras independentes (consenso).", ident.ocr_text,
+                                  ident.ocr_confidence, [track.vote_match[key]] + ident.candidates[1:], ident.name_roi,
+                                  ident.ocr_input, ident.upside_down, ident.elapsed_ms, ident.roi_rect)
+        return ident
 
     @staticmethod
     def set_identification(track: Track, ident: Identification) -> None:

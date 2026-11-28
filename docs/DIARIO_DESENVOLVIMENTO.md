@@ -104,6 +104,31 @@ miniaturas). Teste da versão anterior nelas: **0 de 22 cartas legíveis identif
 - Resultado final nas fotos reais legíveis: **20 de 22 cartas, 0 erradas**. As 2 restantes: um contorno errado
   (Blightcaster) e um nome que não existe nos dados da Scryfall.
 
+## Gravação da câmera da equipe
+A equipe gravou 65 s da interface usando a webcam (sem celular/câmera disponível depois). Problemas vistos:
+quadriláteros "fantasmas" na textura da mesa, a carta real trocando de número e perdendo o nome, e a fila do OCR
+parada em 3. O painel "1. Original" do modo comparação deu quadros limpos da câmera para medir.
+
+- **Problema 17:** a textura iluminada da mesa (carpete) virava uma mancha na máscara de bordas cujo contorno passava no
+  teste de proporção — quase sempre pela máscara adaptativa, que a rodada anterior passou a usar sempre. Medidas
+  testadas: apoio do perímetro em bordas (não separou), estrutura do conteúdo (não separou), **solidez** do contorno
+  (separou: manchas ≤ 0,86, cartas ≥ 0,88). Gravação limpa: 111 → 0 quadros com detecção falsa.
+- **Problema 18:** cartas "piscando" e trocando de número. **Soluções:** só mostrar trilhas vistas em 3 quadros;
+  reidentificação (a carta que some por instantes volta com o mesmo ID e nome).
+- **Problema 19:** a leitura completa levava 5–8 s por carta; na câmera, leituras de regiões falsas entupiam a fila.
+  **Soluções:** leitura em etapas (~1–2 s), 2 threads, prioridade para cartas sem nome, descarte de leituras de cartas
+  que sumiram, consenso entre leituras.
+- Como não havia câmera, foi criada uma **câmera simulada** com cartas reais e a mesa de carpete, avaliada em tempo
+  real. Ela reproduziu o problema (130 de 200 quadros com detecção falsa) e mostrou dois erros novos de nome errado,
+  ambos corrigidos: "BY anal og" → "Canal" (similaridade mínima passou de 0,72 para 0,82) e "Oready" → face "Ready"
+  (casamento aproximado só para nomes com ≥ 8 letras). Resultado: 0 detecções falsas perto, 1 longe; 0 nomes errados.
+- **Limite medido:** com a carta a ~170 px de largura (a distância da gravação), a leitura é instável; a ~250 px a
+  Forgeborn Oreads sai certa em ~78–82 % dos quadros. A câmera passou a abrir em 1080p e o rótulo pede "aproxime a carta".
+- **Problema 20:** o modo ao vivo caiu para ~9 quadros/s. Medição: 80 % do tempo na separação de cartas unidas (5 erosões
+  com elementos de até 51×51 px sobre a imagem inteira, disparadas pelas manchas de textura). **Solução:** recorte da
+  mancha + transformada de distância (uma conta substitui as erosões). Detecção: 64 → 22 ms por quadro.
+- O inventário passou a mostrar o nome como está na carta (antes mostrava o nome em português de uma carta em inglês).
+
 ## Dificuldades e aprendizados
 - **Ajustar só com dados sintéticos engana:** a versão com 100 % nas sintéticas acertava 0 % das cartas reais.
 - O conjunto sintético é fácil para o OCR; foi preciso criar casos-limite para ter erros a analisar.

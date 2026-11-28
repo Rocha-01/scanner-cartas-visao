@@ -62,7 +62,11 @@ na interface (modos *Bordas* e *Comparação*).
    - *duplicatas aninhadas*: a borda e a moldura interna da mesma carta são ambas 63:88 — fica a maior (a borda);
      entre quase-duplicatas (< 15 % de diferença de área, mesma carta vista por máscaras diferentes) fica a de melhor
      forma, porque a maior pode incluir a sombra.
-7. Os cantos são convertidos do espaço de trabalho para a imagem original (divisão pela escala).
+7. **Solidez** do contorno (área ÷ área da envoltória convexa): manchas de textura (carpete, madeira) que a
+   morfologia transforma em blocos têm contorno serrilhado e passavam no teste de proporção. Exigido ≥ 0,88 nas
+   máscaras preenchidas e ≥ 0,80 nas bordas finas (medido na gravação da câmera da equipe: manchas ≤ 0,86; cartas
+   ≥ 0,88 e, nas fotos reais, ≥ 0,86).
+8. Os cantos são convertidos do espaço de trabalho para a imagem original (divisão pela escala).
 
 Saída por carta: 4 cantos, fração de área, erro de proporção, preenchimento (`fill`), score geométrico, ângulo.
 
@@ -122,7 +126,7 @@ Se a leitura não for boa, repete com a carta girada 180° (carta de cabeça par
 |---|---|---|
 | ALTA | nome exato no catálogo e confiança do OCR ≥ 60 | verde, nome exibido |
 | MÉDIA | nome exato com OCR fraco; ou similaridade ≥ 0,85 com folga ≥ 0,08 para o 2º; ou ≥ limiar com folga ≥ 0,12 | amarelo, "confira" |
-| BAIXA | candidatos fracos/ambíguos; texto aproximado com menos de 6 letras; nome exato com menos de 6 letras e OCR inseguro | laranja, **não identificada** |
+| BAIXA | candidatos fracos/ambíguos; similaridade < 0,82; texto com menos de 6 letras; nome exato com menos de 6 letras e OCR inseguro; casamento aproximado com nome de menos de 8 letras | laranja, **não identificada** |
 | NENHUMA | nada legível, OCR desligado ou indisponível | azul |
 
 As regras de nomes curtos vieram de erros reais: no vídeo, uma carta entrando pela borda foi lida como "mm o" e
@@ -134,6 +138,17 @@ trilhas sem detecção por 8 quadros são removidas; os cantos são realinhados 
 suavizados por média móvel exponencial: `cantos = α·novo + (1−α)·anterior` (`smoothing` = α). O OCR roda no
 máximo uma vez por quadro, só em trilhas ainda não identificadas (e, para MÉDIA, a cada 30 quadros para tentar
 confirmar), guardando sempre a melhor leitura.
+
+### Modo ao vivo: confirmação, reidentificação, leitura em etapas e consenso
+- **Confirmação:** uma trilha só aparece e vai para o OCR depois de vista em 3 quadros (detecções que piscam somem).
+- **Reidentificação:** trilhas com nome que se perdem ficam 60 quadros num "cemitério"; uma detecção nova no mesmo
+  lugar (IoU > 0,3) volta com o mesmo ID, o nome e os votos — a carta não recomeça a leitura a cada oclusão.
+- **Leitura em etapas:** a leitura completa leva 5–8 s; na câmera cada leitura faz só uma etapa (faixa fixa + título
+  localizado; janelas + CLAHE; cabeça para baixo; faixa estreita), ~1–2 s, e a próxima leitura da mesma carta tenta
+  a etapa seguinte. Duas threads de OCR; prioridade para cartas sem nome; leituras de cartas que sumiram são
+  descartadas sem rodar.
+- **Consenso:** cada leitura vota na carta mais parecida (similaridade ≥ 0,80, nome com ≥ 8 letras se não for exato);
+  duas leituras de etapas/quadros diferentes concordando confirmam o nome como MÉDIA.
 
 ### Modo ao vivo: OCR em segundo plano e orientação
 `src/models/async_ocr.py` — detectar e rastrear leva ~7 ms, mas o OCR leva ~0,5 s. No modo ao vivo

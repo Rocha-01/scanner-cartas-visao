@@ -10,7 +10,7 @@ enunciado.
 | Claude (Anthropic), assistente de programação | adaptação e simplificação do código do projeto JARVIS-MTG (de Gabriel Rocha Silva, também desenvolvido com apoio de IA) para a estrutura pedida no enunciado; escrita de módulos, testes automatizados, gerador de amostras e script de avaliação; depuração e correções; rascunho da documentação e do roteiro da apresentação | código (`src/`, `app.py`, `camera.py`, `tools/`, `tests/`) e documentação (`README.md`, `docs/`) |
 
 ## Como os resultados foram revisados e validados
-- **Testes automatizados:** 53 testes (`python -m pytest`) cobrindo entradas inválidas, câmera ausente,
+- **Testes automatizados:** 57 testes (`python -m pytest`) cobrindo entradas inválidas, câmera ausente,
   pré-processamento, detecção (IoU > 0,9), homografia de ida e volta, mapeamento de coordenadas, rastreamento,
   métricas, catálogo, níveis de confiança, OCR, a pipeline completa, o modo ao vivo e 5 testes com fotos reais de cartas.
 - **Avaliação quantitativa** em fotos reais de cartas e em cenas sintéticas com verdade de referência (`tools/avaliar.py`), com os números em

@@ -22,26 +22,32 @@ class OcrJob:
     card: np.ndarray
     min_score: float
     generation: int          # muda quando o rastreamento é reiniciado: descarta resultados antigos
+    stage: int | None = None  # etapa da leitura (ver CardIdentifier.identify)
 
 
 class AsyncIdentifier:
-    def __init__(self, identifier: CardIdentifier, max_pending: int = 2):
+    def __init__(self, identifier: CardIdentifier, max_pending: int = 2, workers: int = 2,
+                 alive=lambda track_id: True):
         self.identifier = identifier
+        self.alive = alive        # a trilha ainda existe? (leituras de cartas que sumiram são descartadas sem rodar)
         self._jobs: queue.Queue[OcrJob | None] = queue.Queue(maxsize=max_pending)
         self._done: queue.Queue[tuple[int, int, Identification]] = queue.Queue()
         self._pending: set[int] = set()
         self._lock = threading.Lock()
         self.generation = 0
-        self._thread = threading.Thread(target=self._run, name="ocr-assincrono", daemon=True)
-        self._thread.start()
+        # 2 threads: cada leitura é um processo do Tesseract, então duas cartas são lidas ao mesmo tempo
+        self._threads = [threading.Thread(target=self._run, name=f"ocr-assincrono-{i}", daemon=True)
+                         for i in range(workers)]
+        for t in self._threads:
+            t.start()
 
-    def submit(self, track_id: int, card: np.ndarray, min_score: float) -> bool:
+    def submit(self, track_id: int, card: np.ndarray, min_score: float, stage: int | None = None) -> bool:
         """Agenda a leitura. Devolve False se a fila estiver cheia ou a trilha já estiver na fila."""
         with self._lock:
             if track_id in self._pending:
                 return False
             try:
-                self._jobs.put_nowait(OcrJob(track_id, card.copy(), min_score, self.generation))
+                self._jobs.put_nowait(OcrJob(track_id, card.copy(), min_score, self.generation, stage))
             except queue.Full:
                 return False
             self._pending.add(track_id)
@@ -79,18 +85,23 @@ class AsyncIdentifier:
 
     def close(self) -> None:
         self.reset()
-        try:
-            self._jobs.put(None, timeout=1)
-        except queue.Full:
-            pass
+        for _ in self._threads:
+            try:
+                self._jobs.put(None, timeout=1)
+            except queue.Full:
+                pass
 
     def _run(self) -> None:
         while True:
             job = self._jobs.get()
             if job is None:
                 return
+            if not self.alive(job.track_id):         # a carta sumiu enquanto esperava na fila
+                with self._lock:
+                    self._pending.discard(job.track_id)
+                continue
             try:
-                ident = self.identifier.identify(job.card, job.min_score)
+                ident = self.identifier.identify(job.card, job.min_score, job.stage)
             except Exception as e:  # noqa: BLE001 — erro no OCR não pode matar a thread
                 from .identifier import Level
                 ident = Identification(Level.NONE, f"Erro no OCR: {e}")

@@ -35,7 +35,7 @@ class Params:
 
     # --- Identificação (OCR + catálogo) ----------------------------------------------------
     ocr_enabled: bool = True
-    min_match_score: float = 0.72   # similaridade mínima entre o texto lido e um nome do catálogo
+    min_match_score: float = 0.82   # similaridade mínima para MÉDIA (0,72 deixava passar "BY anal og" → "Canal")
 
     # --- Representação gráfica / vídeo -----------------------------------------------------
     smoothing: float = 0.5          # peso do quadro novo na média exponencial dos cantos (1 = sem suavização)

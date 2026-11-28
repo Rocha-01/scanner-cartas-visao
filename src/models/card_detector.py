@@ -103,8 +103,22 @@ def _quad_from_contour(c: np.ndarray, area: float) -> tuple[np.ndarray, float] |
     return order_points(box), fill
 
 
+MIN_SOLIDITY = {"bordas finas": 0.80}   # demais máscaras (preenchidas pela morfologia): 0.88
+MIN_SOLIDITY_DEFAULT = 0.88
+
+
+def solidity(c: np.ndarray) -> float:
+    """Área do contorno / área da envoltória convexa: ~1 para um retângulo, menor para uma mancha recortada."""
+    return cv2.contourArea(c) / max(cv2.contourArea(cv2.convexHull(c)), 1.0)
+
+
 def _as_card(c: np.ndarray, total: float, params: Params, method: str) -> CardDetection | None:
     area = cv2.contourArea(c)
+    # Texturas (carpete, madeira) viram manchas na máscara de bordas; o contorno de uma mancha é serrilhado e, às
+    # vezes, a aproximação por 4 vértices passa no teste de proporção. Medido na gravação da câmera da equipe:
+    # manchas de textura com solidez ≤ 0,86; cartas ≥ 0,88 (máscaras preenchidas) e ≥ 0,86 (bordas finas).
+    if solidity(c) < MIN_SOLIDITY.get(method.split("+")[0], MIN_SOLIDITY_DEFAULT):
+        return None
     found = _quad_from_contour(c, area)
     if found is None:
         return None
@@ -125,21 +139,28 @@ def _split_blob(c: np.ndarray, shape: tuple[int, int], min_area: float) -> list[
     Preenche o contorno e aplica erosões crescentes até que ele se divida em partes; cada parte é dilatada de
     volta com o mesmo elemento estruturante (limitada à máscara original) para recuperar o tamanho.
     """
-    blob = np.zeros(shape, np.uint8)
-    cv2.drawContours(blob, [c], -1, 255, -1)
+    # Só a região da mancha (recorte com margem) e a transformada de distância: "distância à borda > r" é a erosão por
+    # um disco de raio r, então UM cálculo substitui as 5 erosões com elementos de até 51x51 px sobre a imagem inteira
+    # (medido: de ~52 ms para poucos ms por quadro na câmera, onde as manchas de textura disparam a separação).
+    x, y, w, h = cv2.boundingRect(c)
+    pad = 2
+    blob = np.zeros((h + 2 * pad, w + 2 * pad), np.uint8)
+    cv2.drawContours(blob, [c - [x - pad, y - pad]], -1, 255, -1)
+    dist = cv2.distanceTransform(blob, cv2.DIST_L2, 5)
     for r in (4, 8, 12, 18, 25):
-        k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
-        parts, _ = cv2.findContours(cv2.erode(blob, k), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        core = (dist > r).astype(np.uint8) * 255
+        parts, _ = cv2.findContours(core, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         parts = [p for p in parts if cv2.contourArea(p) >= 0.5 * min_area]
         if len(parts) >= 2:
             out = []
             for p in parts:
-                piece = np.zeros(shape, np.uint8)
-                cv2.drawContours(piece, [p], -1, 255, -1)
-                piece = cv2.bitwise_and(cv2.dilate(piece, k), blob)
-                cs, _ = cv2.findContours(piece, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                piece = np.full(blob.shape, 255, np.uint8)
+                cv2.drawContours(piece, [p], -1, 0, -1)
+                # dilatação de volta pelo mesmo raio = pontos a até r da parte, limitados à mancha original
+                grown = ((cv2.distanceTransform(piece, cv2.DIST_L2, 5) <= r) & (blob > 0)).astype(np.uint8) * 255
+                cs, _ = cv2.findContours(grown, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
                 if cs:
-                    out.append(max(cs, key=cv2.contourArea))
+                    out.append(max(cs, key=cv2.contourArea) + [x - pad, y - pad])
             return out
     return []
 

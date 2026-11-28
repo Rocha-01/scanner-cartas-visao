@@ -512,7 +512,14 @@ class App(tk.Tk):
                f"Centro (imagem): ({cx:.0f}, {cy:.0f})  ângulo: {d.angle_deg:.1f}°",
                f"Detecção: score {d.score:.2f}, área {100 * d.area_fraction:.1f}%, método {d.method}"]
         if ident is None:
-            txt.append("Identificação: OCR desligado ou indisponível.")
+            if card.ocr_pending:
+                txt.append("Identificação: lendo o nome em segundo plano…")
+            elif card.hint:
+                txt.append(f"Identificação: ainda sem leitura — {card.hint}.")
+            elif not self.params.ocr_enabled or not self.pipeline.identifier.available:
+                txt.append("Identificação: OCR desligado ou indisponível.")
+            else:
+                txt.append("Identificação: aguardando a leitura (deixe a carta parada por um instante).")
         else:
             txt += [f"Nível: {ident.level.value} — {ident.message}",
                     f"OCR: “{ident.ocr_text}” (confiança {ident.ocr_confidence:.0f}/100)"

@@ -69,6 +69,8 @@ def name_roi_rect(right: float = NAME_RIGHTS[0], w: int = 630, h: int = 880,
 
 MIN_FUZZY_CHARS = 6     # textos curtos ("mm o", "E x STO") casam por acaso com nomes curtos: nunca passam de BAIXA
 MIN_EXACT_WEAK = 6      # nome exato mas OCR pouco confiante: só vale como MÉDIA se tiver ao menos 6 letras
+MIN_FUZZY_NAME = 8      # casamento APROXIMADO só vale para nomes com ≥ 8 letras: "Oready" (pedaço de "Forgeborn
+                        # Oreads") casava com a face "Ready" (0,91) — nomes curtos casam por acaso com fragmentos
 
 
 def classify(ocr_conf: float, matches: list[Match], min_score: float, text: str = "") -> Level:
@@ -82,6 +84,8 @@ def classify(ocr_conf: float, matches: list[Match], min_score: float, text: str 
         return Level.LOW
     if best.exact and len(compact(best.matched_name)) < MIN_EXACT_WEAK:
         return Level.LOW        # ex.: "FARDO" lido de uma carta borrada — palavra curta e OCR inseguro
+    if not best.exact and len(compact(best.matched_name)) < MIN_FUZZY_NAME:
+        return Level.LOW
     if best.exact or (best.score >= max(min_score, 0.85) and best.score - second >= 0.08):
         return Level.MEDIUM
     if best.score >= min_score and best.score - second >= 0.12:
@@ -107,8 +111,31 @@ class CardIdentifier:
     def available(self) -> bool:
         return self.catalog is not None and self.ocr is not None
 
-    def identify(self, card: np.ndarray, min_score: float = 0.72) -> Identification:
+    N_STAGES = 4
+
+    def _plan(self, card: np.ndarray, min_score: float):
+        """Tentativas (de cabeça para baixo?, função), da mais barata/provável à mais cara, agrupadas em etapas."""
+        up, down = card, cv2.rotate(card, cv2.ROTATE_180)
+        return [
+            # etapa 0: faixa fixa + título localizado pelo OCR
+            [(False, lambda: self._read(up, NAME_RIGHTS[0], min_score)),
+             (False, lambda: self._locate_title(up, min_score, clahe=False))],
+            # etapa 1: janelas verticais alternativas + título com CLAHE
+            [*[(False, (lambda wd=wd: self._read(up, NAME_RIGHTS[0], min_score, wd))) for wd in NAME_WINDOWS],
+             (False, lambda: self._locate_title(up, min_score, clahe=True))],
+            # etapa 2: carta de cabeça para baixo
+            [(True, lambda: self._read(down, NAME_RIGHTS[0], min_score)),
+             (True, lambda: self._locate_title(down, min_score, clahe=False))],
+            # etapa 3: faixa mais estreita (custo de mana largo)
+            [(False, lambda: self._read(up, NAME_RIGHTS[1], min_score))],
+        ]
+
+    def identify(self, card: np.ndarray, min_score: float = 0.82, stage: int | None = None) -> Identification:
         """Lê o nome da carta corrigida.
+
+        `stage=None` (imagens): todas as etapas, parando na primeira leitura ALTA. `stage=k` (câmera ao vivo): só a
+        etapa k — cada leitura fica em ~1–2 s em vez de 5–8 s, e as leituras seguintes da mesma carta tentam as
+        outras etapas (o rastreador alterna k e combina os resultados por consenso).
 
         1. Recorte FIXO da faixa do nome (rápido; acerta quando o contorno achado é a borda da carta).
         2. Se não deu ALTA: o Tesseract LOCALIZA as linhas de texto no topo da carta e cada linha é testada no
@@ -119,26 +146,18 @@ class CardIdentifier:
         t0 = time.perf_counter()
         if not self.available:
             return Identification(Level.NONE, "OCR ou catálogo indisponível.")
+        plan = self._plan(card, min_score)
+        stages = plan if stage is None else [plan[stage % len(plan)]]
         best: Identification | None = None
-        for upside_down in (False, True):
-            img = cv2.rotate(card, cv2.ROTATE_180) if upside_down else card
-            if not upside_down:   # ordem: do mais barato/provável ao mais caro
-                attempts = [lambda: self._read(img, NAME_RIGHTS[0], min_score),
-                            lambda: self._locate_title(img, min_score, clahe=False),
-                            *[(lambda wd=wd: self._read(img, NAME_RIGHTS[0], min_score, wd)) for wd in NAME_WINDOWS],
-                            lambda: self._locate_title(img, min_score, clahe=True),
-                            lambda: self._read(img, NAME_RIGHTS[1], min_score)]
-            else:                 # cartas de cabeça para baixo são raras: só as duas tentativas principais
-                attempts = [lambda: self._read(img, NAME_RIGHTS[0], min_score),
-                            lambda: self._locate_title(img, min_score, clahe=False)]
-            for attempt in attempts:
+        for attempts in stages:
+            for upside_down, attempt in attempts:
                 r = attempt()
                 r.upside_down = upside_down
                 if best is None or _rank(r) > _rank(best):
                     best = r
                 if best.level == Level.HIGH:
                     break
-            if best.level in (Level.HIGH, Level.MEDIUM):
+            if best.level == Level.HIGH or (best.level == Level.MEDIUM and stage is None and attempts is plan[1]):
                 break
         assert best is not None
         best.elapsed_ms = (time.perf_counter() - t0) * 1000

@@ -63,6 +63,8 @@ def _label_text(c: CardResult) -> str:
     ident = c.identification
     if c.ocr_pending and (ident is None or ident.best is None):
         return f"#{c.card_id} lendo o nome…"
+    if c.hint and (ident is None or ident.best is None):
+        return f"#{c.card_id} {c.hint}"
     if ident is None:
         return f"#{c.card_id} carta"
     if ident.best is not None:

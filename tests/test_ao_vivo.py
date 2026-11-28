@@ -65,3 +65,67 @@ def test_sprite_de_texto_com_acentos_e_recorte_na_borda():
     spr = text_sprite("Maldição", 16, (255, 255, 255), (0, 0, 255))
     blit(img, spr, 60, 40)                          # metade fora da imagem: não pode dar erro
     assert img[45:, 60:].any() and text_sprite("Maldição", 16, (255, 255, 255), (0, 0, 255)) is spr
+
+
+# ------------------------------------------------------------------ robustez da câmera (gravação da equipe)
+def test_mancha_de_textura_nao_vira_carta():
+    """Contorno serrilhado (mancha de carpete na máscara) com proporção de carta: rejeitado pela solidez."""
+    import cv2
+    from src.config import Params
+    from src.models.card_detector import _as_card, solidity
+    rng = np.random.default_rng(1)
+    blob = np.zeros((400, 400), np.uint8)
+    pts = []
+    for k in range(60):                                 # "retângulo" 63:88 com borda muito irregular
+        a = 2 * np.pi * k / 60
+        r = 1.0 + rng.uniform(-0.35, 0.35)
+        pts.append((200 + 110 * r * np.cos(a), 200 + 150 * r * np.sin(a)))
+    c = np.array(pts, np.int32).reshape(-1, 1, 2)
+    cv2.fillPoly(blob, [c], 255)
+    contour = max(cv2.findContours(blob, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)[0], key=cv2.contourArea)
+    assert solidity(contour) < 0.88
+    assert _as_card(contour, float(blob.size), Params(), "canny") is None
+    rect = np.array([[100, 50], [226, 50], [226, 226], [100, 226]], np.int32).reshape(-1, 1, 2)
+    assert solidity(rect) > 0.99
+
+
+def test_trilha_so_aparece_depois_de_confirmada_e_volta_com_o_mesmo_id():
+    from src.models.card_detector import CardDetection
+    tr = CardTracker()
+    q = np.array([[100, 100], [200, 100], [200, 240], [100, 240]], np.float32)
+    det = lambda: CardDetection(q.copy(), 0.1, 0, 1)          # noqa: E731
+    t = tr.update([det()], 0.5)[0]
+    assert not t.confirmed                                    # 1º quadro: ainda não aparece
+    tr.update([det()], 0.5)
+    t = tr.update([det()], 0.5)[0]
+    assert t.confirmed
+    tr.set_identification(t, Identification(Level.HIGH, "ok"))
+    for _ in range(12):                                       # some (mão na frente) por mais que max_misses
+        tr.update([], 0.5)
+    assert tr.tracks == []
+    back = tr.update([det()], 0.5)[0]                         # reaparece no mesmo lugar
+    assert back.track_id == t.track_id and back.identification.level == Level.HIGH and back.confirmed
+
+
+def test_consenso_de_duas_leituras_confirma_e_nome_curto_aproximado_nao():
+    from src.models.catalog import CardInfo, Match
+    tr = CardTracker()
+    from src.models.card_detector import CardDetection
+    t = tr.update([CardDetection(np.zeros((4, 2), np.float32) + [[0, 0], [10, 0], [10, 14], [0, 14]], 0.1, 0, 1)], 1)[0]
+    long_card = CardInfo("Thirst for Meaning", "", "", "")
+    read = lambda s: Identification(Level.LOW, "x", "Thing for Mening", 40, [Match(long_card, long_card.name_en, "en", s, False)])  # noqa: E731
+    assert tr.vote(t, read(0.83)).level == Level.LOW          # 1 voto
+    assert tr.vote(t, read(0.84)).level == Level.MEDIUM       # 2 leituras independentes concordam
+    short = CardInfo("Ready // Willing", "", "", "")
+    from src.models.tracker import Track
+    t2 = Track(99, np.zeros((4, 2), np.float32), None)
+    r = Identification(Level.LOW, "x", "Oready", 40, [Match(short, "Ready", "en", 0.91, False)])
+    tr.vote(t2, r)
+    assert tr.vote(t2, r).level == Level.LOW                  # "Oready" ≈ "Ready": nome curto só vale se exato
+
+
+def test_nome_curto_aproximado_fica_baixa():
+    from src.models.catalog import CardInfo, Match
+    from src.models.identifier import classify
+    m = [Match(CardInfo("Ready // Willing", "", "", ""), "Ready", "en", 0.91, False)]
+    assert classify(80, m, 0.82, "Oready") == Level.LOW

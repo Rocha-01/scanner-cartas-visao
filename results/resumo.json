@@ -8,7 +8,7 @@
       "precisao": 1.0,
       "revocacao": 0.9090909090909091,
       "f1": 0.9523809523809523,
-      "ms_mediana": 7681
+      "ms_mediana": 7146
     },
     "todas": {
       "imagens": 7,
@@ -18,7 +18,7 @@
       "precisao": 1.0,
       "revocacao": 0.38181818181818183,
       "f1": 0.5526315789473685,
-      "ms_mediana": 6228
+      "ms_mediana": 5363
     },
     "por_imagem": [
       {
@@ -33,7 +33,7 @@
         "erradas": "",
         "nao_identificadas": "Blightcaster",
         "fora_do_catalogo": "",
-        "ms": 11681
+        "ms": 11496
       },
       {
         "arquivo": "91e1eEo2AoL.jpg",
@@ -47,7 +47,7 @@
         "erradas": "",
         "nao_identificadas": "",
         "fora_do_catalogo": "",
-        "ms": 4362
+        "ms": 1949
       },
       {
         "arquivo": "Bee_Sting_card_from_Portal-354x472_large.jpg",
@@ -61,7 +61,7 @@
         "erradas": "",
         "nao_identificadas": "",
         "fora_do_catalogo": "",
-        "ms": 6228
+        "ms": 5363
       },
       {
         "arquivo": "dfc-1.jpg",
@@ -75,7 +75,7 @@
         "erradas": "",
         "nao_identificadas": "Investigador de Segredos",
         "fora_do_catalogo": "Investigador de Segredos",
-        "ms": 9134
+        "ms": 8930
       },
       {
         "arquivo": "images (1).jpg",
@@ -89,7 +89,7 @@
         "erradas": "",
         "nao_identificadas": "Sangromancer; Archetype of Imagination; Plaguecrafter; Accursed Witch; Bitterheart Witch; Callaphe, Beloved of the Sea; Forgeborn Oreads; Blightcaster; River's Rebuke; Painful Truths; Counterspell; Negate; Opt; Thirst for Meaning; Rakdos Charm",
         "fora_do_catalogo": "",
-        "ms": 26
+        "ms": 33
       },
       {
         "arquivo": "images (2).jpg",
@@ -103,7 +103,7 @@
         "erradas": "",
         "nao_identificadas": "Josu Vess, Lich Knight; Liliana's Devotee; Narfi, Betrayer King; Organ Hoarder; Vizier of the Scorpion; Army of the Damned; Dark Salvation; Enter the God-Eternals; Necrotic Hex; Victimize; Lazotep Plating; Negate; Village Rites; Wand of Orcus; Arcane Signet",
         "fora_do_catalogo": "",
-        "ms": 6858
+        "ms": 6686
       },
       {
         "arquivo": "images.jpg",
@@ -117,7 +117,7 @@
         "erradas": "",
         "nao_identificadas": "Mago Ponderado; Financiador Exigente",
         "fora_do_catalogo": "",
-        "ms": 5867
+        "ms": 5032
       }
     ]
   },
@@ -125,45 +125,115 @@
     "imagens": 30,
     "cartas_verdade": 35,
     "detectadas_corretas": 33,
-    "falsos_positivos": 2,
+    "falsos_positivos": 1,
     "falsos_negativos": 2,
-    "precisao": 0.9428571428571428,
+    "precisao": 0.9705882352941176,
     "revocacao": 0.9428571428571428,
-    "f1": 0.9428571428571428,
-    "iou_medio": 0.9683030303030303,
+    "f1": 0.9565217391304348,
+    "iou_medio": 0.9684848484848485,
     "cer_medio": 0.05769696969696969,
     "leitura_exata_pct": 84.84848484848484,
     "acuracia_top1_pct": 96.96969696969697,
     "cobertura_pct": 96.96969696969697,
     "identificacoes_erradas": 0,
     "ms_por_etapa": {
-      "redimensionar": 0.9,
+      "redimensionar": 1.0,
       "cinza+clahe+blur": 0.6,
       "canny+morfologia": 0.8,
-      "contornos": 20.6,
-      "perspectiva+ocr": 1817.5,
-      "total": 1841.2
+      "contornos": 6.3,
+      "perspectiva+ocr": 1343.5,
+      "total": 1352.8
     },
-    "ms_total_mediana": 402.8,
-    "ocr_ms_por_carta": 1252.6
+    "ms_total_mediana": 381.7,
+    "ocr_ms_por_carta": 1146.4
   },
   "video": {
     "quadros": 120,
-    "revocacao_por_quadro": 1.0,
+    "revocacao_por_quadro": 0.9858657243816255,
     "trocas_de_id": 0,
     "trilhas_com_nome_correto": "3/3",
-    "ms_por_quadro_medio": 90.1,
-    "ms_por_quadro_mediana": 11.4,
-    "fps_processamento": 88.1
+    "ms_por_quadro_medio": 57.9,
+    "ms_por_quadro_mediana": 11.2,
+    "fps_processamento": 88.9
+  },
+  "camera_simulada": {
+    "camera_simulada": {
+      "quadros": 200,
+      "quadros_com_deteccao_falsa": 0,
+      "ms_por_quadro_mediana": 25.6,
+      "cartas": [
+        {
+          "carta": "Forgeborn Oreads",
+          "quadros_visivel": 200,
+          "quadros_nome_certo": 0,
+          "pct_nome_certo": 0.0,
+          "quadros_nome_errado": 0,
+          "segundos_ate_1o_nome": null,
+          "ids_distintos": 1
+        },
+        {
+          "carta": "Thirst for Meaning",
+          "quadros_visivel": 148,
+          "quadros_nome_certo": 68,
+          "pct_nome_certo": 45.9,
+          "quadros_nome_errado": 0,
+          "segundos_ate_1o_nome": 3.5,
+          "ids_distintos": 1
+        },
+        {
+          "carta": "Rakdos Charm",
+          "quadros_visivel": 90,
+          "quadros_nome_certo": 0,
+          "pct_nome_certo": 0.0,
+          "quadros_nome_errado": 0,
+          "segundos_ate_1o_nome": null,
+          "ids_distintos": 3
+        }
+      ]
+    },
+    "camera_simulada_perto": {
+      "quadros": 200,
+      "quadros_com_deteccao_falsa": 0,
+      "ms_por_quadro_mediana": 24.7,
+      "cartas": [
+        {
+          "carta": "Forgeborn Oreads",
+          "quadros_visivel": 200,
+          "quadros_nome_certo": 155,
+          "pct_nome_certo": 77.5,
+          "quadros_nome_errado": 0,
+          "segundos_ate_1o_nome": 2.2,
+          "ids_distintos": 1
+        },
+        {
+          "carta": "Thirst for Meaning",
+          "quadros_visivel": 146,
+          "quadros_nome_certo": 68,
+          "pct_nome_certo": 46.6,
+          "quadros_nome_errado": 0,
+          "segundos_ate_1o_nome": 3.5,
+          "ids_distintos": 1
+        },
+        {
+          "carta": "Rakdos Charm",
+          "quadros_visivel": 90,
+          "quadros_nome_certo": 0,
+          "pct_nome_certo": 0.0,
+          "quadros_nome_errado": 0,
+          "segundos_ate_1o_nome": null,
+          "ids_distintos": 2
+        }
+      ]
+    }
   },
   "varredura": [
     {
       "config": "padrão (blur 5, Canny 40/140)",
-      "precisao": 0.9428571428571428,
+      "precisao": 0.9705882352941176,
       "revocacao": 0.9428571428571428,
-      "f1": 0.9428571428571428,
-      "iou": 0.9683030303030303,
-      "ms": 24.4
+      "f1": 0.9565217391304348,
+      "iou": 0.9684848484848485,
+      "ms": 10.2
     },
     {
       "config": "sem blur (kernel 1)",
@@ -171,39 +241,39 @@
       "revocacao": 0.8857142857142857,
       "f1": 0.9393939393939393,
       "iou": 0.9694516129032258,
-      "ms": 24.5
+      "ms": 10.6
     },
     {
       "config": "blur forte (kernel 15)",
       "precisao": 0.96875,
       "revocacao": 0.8857142857142857,
       "f1": 0.9253731343283582,
-      "iou": 0.9676451612903226,
-      "ms": 24.1
+      "iou": 0.9682258064516129,
+      "ms": 9.1
     },
     {
       "config": "Canny sensível (10/40)",
-      "precisao": 0.9393939393939394,
-      "revocacao": 0.8857142857142857,
-      "f1": 0.9117647058823529,
-      "iou": 0.9711935483870967,
-      "ms": 14.6
+      "precisao": 0.9696969696969697,
+      "revocacao": 0.9142857142857143,
+      "f1": 0.9411764705882354,
+      "iou": 0.968375,
+      "ms": 9.7
     },
     {
       "config": "Canny rígido (150/300)",
-      "precisao": 0.8888888888888888,
+      "precisao": 0.9142857142857143,
       "revocacao": 0.9142857142857143,
-      "f1": 0.9014084507042254,
+      "f1": 0.9142857142857143,
       "iou": 0.928375,
-      "ms": 24.0
+      "ms": 9.4
     },
     {
       "config": "sem CLAHE (clip 0.1)",
       "precisao": 0.9705882352941176,
       "revocacao": 0.9428571428571428,
       "f1": 0.9565217391304348,
-      "iou": 0.9744545454545454,
-      "ms": 24.6
+      "iou": 0.9746666666666667,
+      "ms": 9.6
     },
     {
       "config": "sem morfologia (kernel 1)",
@@ -211,15 +281,15 @@
       "revocacao": 0.9142857142857143,
       "f1": 0.9142857142857143,
       "iou": 0.97178125,
-      "ms": 58.2
+      "ms": 15.0
     },
     {
       "config": "tolerância proporção 5%",
       "precisao": 0.9655172413793104,
       "revocacao": 0.8,
       "f1": 0.8750000000000001,
-      "iou": 0.9680714285714285,
-      "ms": 24.5
+      "iou": 0.9682857142857142,
+      "ms": 9.9
     }
   ]
 }
