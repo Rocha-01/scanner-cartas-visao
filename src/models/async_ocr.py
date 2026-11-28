@@ -90,6 +90,10 @@ class AsyncIdentifier:
                 self._jobs.put(None, timeout=1)
             except queue.Full:
                 pass
+        # espera a leitura em andamento terminar (até ~1 leitura): encerrar o programa no meio de uma chamada ao
+        # Tesseract deixava a pasta temporária em uso e o Python mostrava um erro ao sair
+        for t in self._threads:
+            t.join(timeout=5)
 
     def _run(self) -> None:
         while True:

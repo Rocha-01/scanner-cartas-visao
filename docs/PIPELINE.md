@@ -10,7 +10,7 @@ interface (aba **Parâmetros**) sem editar o código; os padrões estão em `src
 |---|---|---|
 | Imagem | `load_image` | lê os bytes e decodifica com `cv2.imdecode` (funciona com caminhos acentuados no Windows) |
 | Vídeo | `VideoSource` | `cv2.VideoCapture`; confere se o 1º quadro é legível; repete ao terminar (opcional) |
-| Webcam | `CameraSource` | tenta DirectShow e depois Media Foundation (Windows); 1280×720; tolera até 30 quadros perdidos seguidos |
+| Webcam | `CameraSource` | tenta DirectShow e depois Media Foundation (Windows); até 1920×1080; tolera até 30 quadros perdidos seguidos; corta as **faixas pretas** de celular usado como webcam (`BarCropper`/`content_box`: linhas/colunas com 99 % dos pixels < 24 de cinza; não decide em quadro todo preto) |
 | Demonstração | `data_samples/` | 30 imagens, 1 vídeo e arquivos inválidos |
 
 ## 2. Validação e preparação da entrada
@@ -66,7 +66,18 @@ na interface (modos *Bordas* e *Comparação*).
    morfologia transforma em blocos têm contorno serrilhado e passavam no teste de proporção. Exigido ≥ 0,88 nas
    máscaras preenchidas e ≥ 0,80 nas bordas finas (medido na gravação da câmera da equipe: manchas ≤ 0,86; cartas
    ≥ 0,88 e, nas fotos reais, ≥ 0,86).
-8. Os cantos são convertidos do espaço de trabalho para a imagem original (divisão pela escala).
+8. **Moldura da imagem** (`_is_frame`): quadrilátero com 3+ cantos nos cantos da imagem é descartado. Com o celular
+   em pé (imagem ~9:16), a moldura tem quase a proporção de uma carta e "engolia" a carta verdadeira na seleção.
+9. **Escala reduzida, como reserva** (`coarse_mask` + `refine_quad`): a imagem é reduzida para ~200 px no maior lado
+   (média por área), passa por Canny sem CLAHE, as regiões fechadas são preenchidas e uma abertura 7×7 apaga linhas
+   finas encostadas (borda de sombra, faixa entre a carta e a borda da imagem). Em mesas com textura (câmera real),
+   a textura fina some e a borda da carta, longa, fica — a escala normal não achava a carta nenhuma vez. Os cantos
+   achados (precisão de ~4 px) são **refinados** na escala normal: para cada lado, reta robusta (Huber) sobre os
+   pixels de borda a até 2 px reduzidos do lado; os cantos são as intersecções. Só entra onde a escala normal não
+   achou carta (competindo com ela, trocava contornos bons por piores nas cenas sintéticas).
+10. **Conteúdo** (`content_contrast`): desvio-padrão do cinza no miolo da região corrigida (63×88) ≥ 20. Medido:
+    cartas verdadeiras ≥ 25 (fotos, sintéticas, vídeos, câmera); quadriláteros falsos na sombra/mesa ≤ 23.
+11. Os cantos são convertidos do espaço de trabalho para a imagem original (divisão pela escala).
 
 Saída por carta: 4 cantos, fração de área, erro de proporção, preenchimento (`fill`), score geométrico, ângulo.
 
@@ -138,6 +149,19 @@ trilhas sem detecção por 8 quadros são removidas; os cantos são realinhados 
 suavizados por média móvel exponencial: `cantos = α·novo + (1−α)·anterior` (`smoothing` = α). O OCR roda no
 máximo uma vez por quadro, só em trilhas ainda não identificadas (e, para MÉDIA, a cada 30 quadros para tentar
 confirmar), guardando sempre a melhor leitura.
+
+### Modo ao vivo: orientação antes do OCR e saltos de tamanho
+- **Orientação** (`orientation_score`): antes de ler, compara a fração de pixels "de caixa de texto" (entre os 30 %
+  mais claros e pouco saturados) no terço de cima e no de baixo da carta corrigida. > 0,30 em 2 quadros seguidos =
+  carta de cabeça para baixo: a ordem dos cantos da trilha gira 180° e a 1ª leitura já sai em pé. Fotos reais: cartas
+  em pé de −0,75 a −0,25 (exceção: uma arte clara, +0,24); a carta da câmera real de cabeça para baixo: +0,55.
+  Antes, a 1ª leitura pela câmera real era feita de cabeça para baixo e o nome só vinha na 3ª etapa (~9 s).
+- **Saltos de tamanho:** numa trilha estável, uma detecção com área 1,35× maior ou menor (carta + sombra num quadro
+  isolado) conta como vista, mas não muda o contorno — salvo se persistir por 5 quadros (a carta foi aproximada).
+- **Etapas** (ao vivo): 0 = faixa fixa normal e estreita (~1 s); 1 = título localizado pelo OCR; 2 = janelas
+  verticais + título com CLAHE; 3 = cabeça para baixo (só corrige uma orientação estimada errada).
+- Carta encostada na borda da imagem também é lida: se o contorno passou no teste de proporção, o corte é pequeno
+  (na câmera real, só o sleeve saía da imagem). O aviso "carta cortada pela borda" aparece se a leitura falhar.
 
 ### Modo ao vivo: confirmação, reidentificação, leitura em etapas e consenso
 - **Confirmação:** uma trilha só aparece e vai para o OCR depois de vista em 3 quadros (detecções que piscam somem).

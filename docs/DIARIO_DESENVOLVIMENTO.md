@@ -129,6 +129,35 @@ parada em 3. O painel "1. Original" do modo comparação deu quadros limpos da c
   mancha + transformada de distância (uma conta substitui as erosões). Detecção: 64 → 22 ms por quadro.
 - O inventário passou a mostrar o nome como está na carta (antes mostrava o nome em português de uma carta em inglês).
 
+## Teste com a câmera real (celular como webcam)
+Com o celular disponível como câmera 0, os testes foram feitos direto na câmera e em duas gravações de 15 s (que
+viraram amostras de avaliação: `data_samples/video/camera_real_*.mp4`). A versão anterior **nunca** leu o nome.
+
+- **Problema 21:** o celular envia a imagem em pé com faixas pretas; a área entre as faixas tem quase a proporção de
+  uma carta e virava uma "carta" do tamanho da tela, que escondia a verdadeira. **Solução:** cortar as faixas na
+  aquisição e descartar quadriláteros com 3 cantos nos cantos da imagem.
+- **Problema 22:** mesmo assim a carta não era detectada: a textura da mesa enchia as máscaras de bordas curtas
+  ligadas à borda da carta. Testados: Canny com limiar por percentil (19 de 61 quadros), segmentos longos por Hough
+  (0–1 de 61), **imagem reduzida 4×** (55 de 61). A reduzida pegava carta + sombra (trapézio): preencher as regiões e
+  aplicar abertura apagou a sombra (56 de 60 quadros, contorno exato do sleeve). Entrou como reserva da escala normal
+  (para não piorar as cenas sintéticas), com os cantos refinados por retas ajustadas às bordas na escala normal.
+- **Problema 23:** a carta corrigida saía de cabeça para baixo e só a 3ª etapa de leitura acertava (~9 s).
+  **Solução:** estimar a orientação antes do OCR pela posição da caixa de texto clara (20 de 21 cartas reais com o
+  sinal certo; a exceção não chega ao limiar). 1º nome: 11 s → ~3 s.
+- **Problema 24:** num quadro isolado uma máscara pegava carta + sombra (contorno 50 % maior) e a média do
+  rastreador estragava o recorte por vários quadros. **Solução:** ignorar saltos bruscos de tamanho que não persistem.
+- **Problema 25:** na 2ª gravação o sleeve encostava na borda da imagem e a carta era dada como "cortada" (sem OCR).
+  **Solução:** ler mesmo assim — se o contorno passou no teste de proporção, o corte é pequeno.
+- **Problema 26:** a 1ª imagem da câmera é preta; o recorte das faixas era decidido nela e corrigido 30 quadros
+  depois, mudando as coordenadas (a carta "trocava de número"). **Solução:** não decidir em quadro escuro.
+- **Problema 27:** quadriláteros pequenos na sombra apareciam com "aproxime a carta". **Solução:** exigir conteúdo
+  (contraste interno ≥ 20; cartas verdadeiras ≥ 25, falsos ≤ 23).
+- Tentativas descartadas: ordenar as etapas pelo tamanho da carta e pôr o título localizado primeiro — pioraram a
+  câmera real ou zeraram as cartas de longe na câmera simulada. A escolha final favorece a câmera real; na simulada,
+  a Thirst for Meaning de perto melhorou (~47 → ~80 %) e a Forgeborn Oreads de perto piorou (~78 → ~33 %).
+- Resultado: câmera real com 1 ID por carta, 0 detecções falsas, 0 nomes errados, ~80–85 % dos quadros com o nome
+  certo; fotos reais e cenas sintéticas sem nenhuma alteração.
+
 ## Dificuldades e aprendizados
 - **Ajustar só com dados sintéticos engana:** a versão com 100 % nas sintéticas acertava 0 % das cartas reais.
 - O conjunto sintético é fácil para o OCR; foi preciso criar casos-limite para ter erros a analisar.

@@ -32,6 +32,9 @@ class Track:
     frames_since_ocr: int = 10 ** 6
     votes: Counter = field(default_factory=Counter)        # carta candidata -> nº de leituras que apontaram para ela
     vote_match: dict = field(default_factory=dict)         # carta candidata -> melhor Match visto
+    flipped: bool = False      # orientação estimada antes do OCR: girar 180° a ordem "em pé" pela posição
+    flip_streak: int = 0       # quadros seguidos em que a carta pareceu de cabeça para baixo
+    jumps: int = 0             # quadros seguidos com detecção de tamanho muito diferente (ver MAX_JUMP)
 
     @property
     def confirmed(self) -> bool:
@@ -62,6 +65,13 @@ class Track:
 
 MIN_TRACK_AGE = 2           # quadros confirmando a trilha além do primeiro
 GRAVE_FRAMES = 60           # por quantos quadros uma trilha perdida pode ser "ressuscitada" com o mesmo ID e nome
+MAX_JUMP = 1.35             # razão de área entre detecção e trilha acima da qual a detecção é tratada como desvio
+JUMP_FRAMES = 5             # ... a menos que o novo tamanho persista por tantos quadros (a carta foi aproximada)
+
+
+def _area(q: np.ndarray) -> float:
+    q = np.asarray(q, np.float64)
+    return 0.5 * abs(float(np.dot(q[:, 0], np.roll(q[:, 1], 1)) - np.dot(q[:, 1], np.roll(q[:, 0], 1))))
 
 
 def _align(prev: np.ndarray, new: np.ndarray) -> np.ndarray:
@@ -101,13 +111,23 @@ class CardTracker:
             used_t.add(ti)
             used_d.add(di)
             t, d = self.tracks[ti], detections[di]
-            new_q = _align(t.quad, order_points(d.quad))
-            t.quad = alpha * new_q + (1 - alpha) * t.quad          # suavização exponencial
+            ratio = _area(d.quad) / max(_area(t.quad), 1.0)
+            # Salto brusco de tamanho numa trilha estável: quase sempre uma máscara que pegou a carta + a sombra (ou
+            # só a moldura interna) num quadro isolado. Misturar esse quadrilátero na média estragava o recorte por
+            # vários quadros (medido na câmera real). Conta como vista, mas mantém o contorno — salvo se persistir.
+            jump = t.age >= MIN_TRACK_AGE + 2 and not (1 / MAX_JUMP < ratio < MAX_JUMP)
+            t.jumps = t.jumps + 1 if jump else 0
+            if not jump or t.jumps >= JUMP_FRAMES:
+                new_q = _align(t.quad, order_points(d.quad))
+                t.quad = alpha * new_q + (1 - alpha) * t.quad      # suavização exponencial
+                t.detection = d
+                t.jumps = 0
             if not t.orientation_locked:
                 # orientação ainda desconhecida: "em pé" pela posição na imagem (deslocamento cíclico dos mesmos
                 # cantos, então a suavização acima não é afetada)
                 t.quad = upright_corners(t.quad)
-            t.detection = d
+                if t.flipped:
+                    t.quad = np.roll(t.quad, 2, axis=0)
             t.age += 1
             t.misses = 0
             t.frames_since_ocr += 1
@@ -143,8 +163,13 @@ class CardTracker:
         if best is None:
             return None
         _, t = self.graveyard.pop(best)
-        t.quad = _align(t.quad, order_points(d.quad)) if t.orientation_locked else upright_corners(d.quad).copy()
-        t.detection, t.misses, t.age = d, 0, max(t.age, MIN_TRACK_AGE)
+        if t.orientation_locked:
+            t.quad = _align(t.quad, order_points(d.quad))
+        else:
+            t.quad = upright_corners(d.quad).copy()
+            if t.flipped:
+                t.quad = np.roll(t.quad, 2, axis=0)
+        t.detection, t.misses, t.age, t.jumps = d, 0, max(t.age, MIN_TRACK_AGE), 0
         return t
 
     @staticmethod

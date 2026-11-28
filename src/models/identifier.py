@@ -73,6 +73,27 @@ MIN_FUZZY_NAME = 8      # casamento APROXIMADO só vale para nomes com ≥ 8 let
                         # Oreads") casava com a face "Ready" (0,91) — nomes curtos casam por acaso com fragmentos
 
 
+FLIP_SCORE = 0.30      # orientation_score acima disso: carta provavelmente de cabeça para baixo
+
+
+def orientation_score(warped: np.ndarray) -> float:
+    """> 0 quando a carta corrigida parece estar de cabeça para baixo (sem OCR, ~1 ms).
+
+    Numa carta em pé a caixa de texto (clara e pouco saturada) fica na metade de baixo e a arte em cima. Mede a
+    fração de pixels "de caixa de texto" (entre os 30 % mais claros da carta e com pouca saturação) na faixa de cima
+    menos na de baixo. Fotos reais identificadas: cartas em pé de -0,75 a -0,25 (uma exceção, arte clara: +0,24);
+    a carta da câmera de cabeça para baixo: +0,55.
+    """
+    hsv = cv2.cvtColor(warped[::4, ::4], cv2.COLOR_BGR2HSV)     # 1/16 dos pixels basta para uma fração
+    v, s = hsv[..., 2], hsv[..., 1]
+    like = (v >= np.percentile(v, 70)) & (s < 90)
+    h, w = like.shape
+    m = w // 10
+    top = like[int(0.10 * h):int(0.40 * h), m:w - m].mean()
+    bottom = like[int(0.60 * h):int(0.90 * h), m:w - m].mean()
+    return float(top - bottom)
+
+
 def classify(ocr_conf: float, matches: list[Match], min_score: float, text: str = "") -> Level:
     if not matches:
         return Level.NONE
@@ -117,17 +138,18 @@ class CardIdentifier:
         """Tentativas (de cabeça para baixo?, função), da mais barata/provável à mais cara, agrupadas em etapas."""
         up, down = card, cv2.rotate(card, cv2.ROTATE_180)
         return [
-            # etapa 0: faixa fixa + título localizado pelo OCR
+            # etapa 0 (~1 s): faixa fixa, normal e estreita (custo de mana largo). Ao vivo a orientação já foi
+            # estimada (orientation_score), então a 1ª leitura costuma ser a certa — medido na câmera real: 0,8 s
             [(False, lambda: self._read(up, NAME_RIGHTS[0], min_score)),
-             (False, lambda: self._locate_title(up, min_score, clahe=False))],
-            # etapa 1: janelas verticais alternativas + título com CLAHE
+             (False, lambda: self._read(up, NAME_RIGHTS[1], min_score))],
+            # etapa 1: título localizado pelo OCR (contorno incluiu margem/sleeve, carta pequena, outro layout)
+            [(False, lambda: self._locate_title(up, min_score, clahe=False))],
+            # etapa 2: janelas verticais alternativas + título com CLAHE
             [*[(False, (lambda wd=wd: self._read(up, NAME_RIGHTS[0], min_score, wd))) for wd in NAME_WINDOWS],
              (False, lambda: self._locate_title(up, min_score, clahe=True))],
-            # etapa 2: carta de cabeça para baixo
+            # etapa 3: carta de cabeça para baixo (só corrige uma estimativa de orientação errada)
             [(True, lambda: self._read(down, NAME_RIGHTS[0], min_score)),
              (True, lambda: self._locate_title(down, min_score, clahe=False))],
-            # etapa 3: faixa mais estreita (custo de mana largo)
-            [(False, lambda: self._read(up, NAME_RIGHTS[1], min_score))],
         ]
 
     def identify(self, card: np.ndarray, min_score: float = 0.82, stage: int | None = None) -> Identification:

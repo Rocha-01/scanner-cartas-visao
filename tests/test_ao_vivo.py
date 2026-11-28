@@ -129,3 +129,75 @@ def test_nome_curto_aproximado_fica_baixa():
     from src.models.identifier import classify
     m = [Match(CardInfo("Ready // Willing", "", "", ""), "Ready", "en", 0.91, False)]
     assert classify(80, m, 0.82, "Oready") == Level.LOW
+
+
+# ---------------------------------------------------------------- câmera real (celular como webcam)
+def test_faixas_pretas_do_celular_sao_cortadas_e_quadro_preto_nao_decide():
+    from src.acquisition.sources import BarCropper, content_box
+    rng = np.random.default_rng(0)
+    frame = np.zeros((720, 1280, 3), np.uint8)
+    frame[:, 380:900] = rng.integers(30, 120, (720, 520, 3), dtype=np.uint8)   # imagem em pé no meio
+    assert content_box(frame) == (380, 900, 0, 720)
+    assert content_box(np.zeros_like(frame)) is None                           # câmera iniciando: sem decisão
+    mesa_escura = rng.integers(0, 60, (720, 1280, 3), dtype=np.uint8)          # textura escura: não é faixa
+    assert content_box(mesa_escura) == (0, 1280, 0, 720)
+    crop = BarCropper()
+    assert crop(np.zeros_like(frame)).shape == frame.shape                     # 1º quadro preto não trava o recorte
+    assert crop(frame).shape == (720, 520, 3)
+
+
+def test_moldura_da_imagem_nao_e_carta():
+    from src.models.card_detector import CardDetection, _is_frame
+    moldura = CardDetection(np.array([[0, 0], [507, 0], [507, 719], [0, 719]], np.float32), 0.99, 0.0, 1.0)
+    carta = CardDetection(np.array([[100, 330], [430, 340], [424, 580], [100, 568]], np.float32), 0.2, 0.0, 1.0)
+    assert _is_frame(moldura, 508, 720) and not _is_frame(carta, 508, 720)
+
+
+def test_orientacao_estimada_pela_caixa_de_texto():
+    from src.models.identifier import FLIP_SCORE, orientation_score
+    card = np.full((880, 630, 3), (40, 60, 90), np.uint8)       # arte escura e colorida
+    card[540:800, 50:580] = (215, 225, 230)                     # caixa de texto clara embaixo
+    assert orientation_score(card) < -FLIP_SCORE
+    assert orientation_score(np.ascontiguousarray(card[::-1, ::-1])) > FLIP_SCORE
+
+
+def test_regiao_lisa_sem_conteudo_nao_e_carta():
+    from src.models.card_detector import MIN_CONTENT_STD, content_contrast
+    rng = np.random.default_rng(1)
+    img = rng.integers(20, 40, (400, 400, 3), dtype=np.uint8)  # sombra / mesa lisa
+    q = np.array([[50, 50], [200, 50], [200, 260], [50, 260]], np.float32)
+    assert content_contrast(img, q) < MIN_CONTENT_STD
+    img[120:240, 60:190] = 230                                  # "caixa de texto" clara
+    assert content_contrast(img, q) >= MIN_CONTENT_STD
+
+
+def test_salto_de_tamanho_isolado_nao_estraga_o_contorno():
+    from src.models.card_detector import CardDetection
+    tr = CardTracker()
+    q = np.array([[100, 100], [330, 100], [330, 420], [100, 420]], np.float32)
+    big = np.array([[40, 60], [330, 60], [330, 470], [40, 470]], np.float32)    # carta + sombra num quadro
+    for _ in range(6):
+        tr.update([CardDetection(q, 0.2, 0.0, 1.0)], 1.0)
+    tr.update([CardDetection(big, 0.4, 0.0, 1.0)], 1.0)
+    t = tr.tracks[0]
+    assert np.allclose(np.sort(t.quad, axis=0), np.sort(q, axis=0)) and t.jumps == 1
+    for _ in range(5):                                          # o novo tamanho persiste: a carta foi aproximada
+        tr.update([CardDetection(big, 0.4, 0.0, 1.0)], 1.0)
+    assert np.allclose(np.sort(tr.tracks[0].quad, axis=0), np.sort(big, axis=0))
+
+
+@pytest.mark.skipif(not (SAMPLE_VIDEOS / "camera_real_1.mp4").exists(), reason="gravação da câmera real ausente")
+def test_carta_real_na_mesa_com_textura_e_detectada_numa_unica_trilha():
+    from src.models.card_detector import detect_cards
+    from src.preprocessing.pipeline import preprocess_frame
+    p = Params()
+    src = VideoSource(SAMPLE_VIDEOS / "camera_real_1.mp4")
+    found, extra, i = 0, 0, 0
+    while (frame := src.read()) is not None:
+        if i % 10 == 0 and i >= 30:
+            dets = detect_cards(preprocess_frame(frame, p), frame, p)
+            found += len(dets) >= 1
+            extra += len(dets) > 1
+        i += 1
+    src.release()
+    assert found >= 25 and extra <= 1          # 28 quadros amostrados

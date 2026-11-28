@@ -8,6 +8,7 @@ Métricas de QUALIDADE
 - OCR: CER (taxa de erro de caracteres) e % de nomes lidos exatamente.
 - Identificação: acurácia top-1 sobre as cartas detectadas; cobertura (ALTA/MÉDIA); identificações erradas.
 - Vídeo: revocação por quadro, trocas de ID e acerto do nome por trilha.
+- Câmera (simulada e real, em tempo real): % de quadros com o nome certo, nomes errados, detecções falsas, IDs.
 Métricas de DESEMPENHO
 - Tempo médio por etapa (ms), tempo total por imagem, tempo de OCR por carta, quadros por segundo no vídeo.
 
@@ -216,6 +217,45 @@ def evaluate_camera(pipe: ScannerPipeline, params: Params, video: str = "camera_
             "cartas": cards}
 
 
+def evaluate_real_camera(pipe: ScannerPipeline, params: Params, video: str = "camera_real_1"):
+    """Gravação da câmera REAL (celular como webcam), em tempo real. Há uma única carta na cena: mais de uma detecção
+    num quadro = detecção falsa; nome diferente do esperado = nome errado."""
+    truth = json.loads((SAMPLE_VIDEOS / f"{video}.json").read_text(encoding="utf-8"))
+    src = VideoSource(SAMPLE_VIDEOS / f"{video}.mp4")
+    fps, name = truth["fps"], compact(truth["name"])
+    pipe.reset_tracking()
+    f, seen, right, wrong, extra, ids, start, first, frame_ms = 0, 0, 0, 0, 0, set(), None, None, []
+    t_start = time.perf_counter()
+    while (frame := src.read()) is not None:
+        while time.perf_counter() < t_start + f / fps:
+            time.sleep(0.002)
+        t0 = time.perf_counter()
+        an = pipe.analyze_frame(frame, params, async_ocr=True)
+        frame_ms.append((time.perf_counter() - t0) * 1000)
+        extra += len(an.cards) > 1
+        if an.cards:
+            seen += 1
+            start = f if start is None else start
+        for c in an.cards:
+            ids.add(c.card_id)
+            best = c.identification.best if c.identification else None
+            if best is None:
+                continue
+            if name in _card_names(best.card):
+                right += 1
+                first = f if first is None else first
+            else:
+                wrong += 1
+        f += 1
+    src.release()
+    pipe.reset_tracking()
+    return {"carta": truth["name"], "quadros": f, "quadros_com_carta": seen, "quadros_nome_certo": right,
+            "pct_nome_certo": round(100 * right / max(seen, 1), 1), "quadros_nome_errado": wrong,
+            "quadros_com_deteccao_extra": extra, "ids_distintos": len(ids),
+            "segundos_ate_1o_nome": None if first is None else round((first - start) / fps, 2),
+            "ms_por_quadro_mediana": round(statistics.median(frame_ms), 1)}
+
+
 def sweep(pipe: ScannerPipeline, base: Params):
     """Efeito dos parâmetros de pré-processamento na detecção (OCR desligado para isolar a etapa)."""
     configs = [
@@ -289,7 +329,7 @@ def summarize_real(rows, only_legible: bool):
             "ms_mediana": round(statistics.median(r["ms"] for r in sel)) if sel else 0}
 
 
-def write_report(summary, cats, rows, video, sweep_rows, status, real_rows=None, camera=None):
+def write_report(summary, cats, rows, video, sweep_rows, status, real_rows=None, camera=None, real_camera=None):
     p = RESULTS_DIR / "relatorio_metricas.md"
     L = ["# Relatório de métricas (gerado por `tools/avaliar.py`)", "",
          f"Gerado em {time.strftime('%Y-%m-%d %H:%M')}. Ambiente: {'; '.join(status)}.", ""]
@@ -353,6 +393,17 @@ def write_report(summary, cats, rows, video, sweep_rows, status, real_rows=None,
                          f"{c['quadros_nome_errado']} | {first} | {c['ids_distintos']} |")
             L.append(f"| {name} | *quadros com detecção falsa* | {r['quadros_com_deteccao_falsa']} de {r['quadros']} | | | "
                      f"| {r['ms_por_quadro_mediana']} ms/quadro |")
+    if real_camera:
+        L += ["", "## Câmera real (celular como webcam, gravações em data_samples/video/camera_real_*.mp4)", "",
+              "Carta real em português, com sleeve, sobre mesa com textura; imagem em pé com faixas pretas laterais.",
+              "Avaliada em tempo real (20 quadros/s, OCR em segundo plano). Só há uma carta na cena.", "",
+              "| Gravação | Quadros com carta | Nome certo | Nome errado | Detecção extra (falsa) | IDs | 1º nome (s) | ms/quadro |",
+              "|---|---|---|---|---|---|---|---|"]
+        for name, r in real_camera.items():
+            first = "—" if r["segundos_ate_1o_nome"] is None else r["segundos_ate_1o_nome"]
+            L.append(f"| {name} | {r['quadros_com_carta']} de {r['quadros']} | {r['pct_nome_certo']} % | "
+                     f"{r['quadros_nome_errado']} | {r['quadros_com_deteccao_extra']} | {r['ids_distintos']} | {first} | "
+                     f"{r['ms_por_quadro_mediana']} |")
     if video:
         L += ["", "## Vídeo (data_samples/video/mesa_demo.mp4)", "", "| Métrica | Valor |", "|---|---|"]
         L += [f"| {k.replace('_', ' ')} | {v:.3f} |" if isinstance(v, float) and v < 1.5 else f"| {k.replace('_', ' ')} | {v} |"
@@ -390,14 +441,17 @@ def main() -> None:
     video = None if args.sem_video else evaluate_video(pipe, params)
     camera = None if args.sem_video else {v: evaluate_camera(pipe, params, v)
                                            for v in ("camera_simulada", "camera_simulada_perto")}
+    real_camera = None if args.sem_video else {v: evaluate_real_camera(pipe, params, v)
+                                                for v in ("camera_real_1", "camera_real_2")}
     sweep_rows = None if args.sem_varredura else sweep(pipe, params)
     (RESULTS_DIR / "resumo.json").write_text(json.dumps(
         {"reais": {"legiveis": summarize_real(real_rows, True), "todas": summarize_real(real_rows, False),
                    "por_imagem": real_rows},
-         "sinteticas": summary, "video": video, "camera_simulada": camera, "varredura": sweep_rows},
+         "sinteticas": summary, "video": video, "camera_simulada": camera, "camera_real": real_camera,
+         "varredura": sweep_rows},
         ensure_ascii=False, indent=2, default=str),
         encoding="utf-8")
-    report = write_report(summary, cats, rows, video, sweep_rows, pipe.status, real_rows, camera)
+    report = write_report(summary, cats, rows, video, sweep_rows, pipe.status, real_rows, camera, real_camera)
     print(report.read_text(encoding="utf-8"))
 
 

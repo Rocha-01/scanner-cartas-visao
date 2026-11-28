@@ -17,7 +17,7 @@ from .config import CATALOG_FILE, Params
 from .models.card_detector import CardDetection, detect_cards, order_points, side_lengths, warp_card
 from .models.async_ocr import AsyncIdentifier
 from .models.catalog import CardCatalog, CatalogError
-from .models.identifier import CardIdentifier, Identification, Level, better
+from .models.identifier import FLIP_SCORE, CardIdentifier, Identification, Level, better, orientation_score
 from .models.ocr import try_create_ocr
 from .models.tracker import CardTracker
 from .preprocessing.pipeline import PreprocessResult, preprocess_frame
@@ -133,10 +133,18 @@ class ScannerPipeline:
         order = sorted(visible, key=lambda t: (t.identification is not None and t.identification.best is not None,
                                                t.ocr_attempts, t.track_id))
         warps = {t.track_id: warp_card(frame, t.quad, ordered=True) for t in visible}
+        for t in visible:                            # orientação antes do OCR (a 1ª leitura já sai em pé)
+            if t.orientation_locked:
+                continue
+            t.flip_streak = t.flip_streak + 1 if orientation_score(warps[t.track_id][0]) > FLIP_SCORE else 0
+            if t.flip_streak >= 2:
+                t.flipped, t.flip_streak = not t.flipped, 0
+                t.quad = np.roll(t.quad, 2, axis=0)
+                warps[t.track_id] = warp_card(frame, t.quad, ordered=True)
         for t in order:
             warped, _ = warps[t.track_id]
             if (params.ocr_enabled and ocr_budget > 0 and t.needs_ocr and self.identifier.available
-                    and not touches_border(t.quad, frame.shape)    # carta cortada pela borda: espera entrar
+                    and t.flip_streak == 0                         # orientação ainda em dúvida: espera 1 quadro
                     and not too_small(t.quad)):                    # longe demais da câmera: nome ilegível
                 stage = t.ocr_attempts % self.identifier.N_STAGES  # cada leitura tenta uma etapa diferente
                 if runner is None:
@@ -160,7 +168,9 @@ class ScannerPipeline:
                     hint = "aproxime a carta"
                 elif width < GOOD_CARD_PX and t.ocr_attempts >= 2:
                     hint = "aproxime a carta (nome pequeno)"
-                elif touches_border(t.quad, frame.shape):
+                elif touches_border(t.quad, frame.shape) and t.ocr_attempts >= 1:
+                    # a leitura é tentada mesmo assim: se o contorno passou no teste de proporção, o corte é pequeno
+                    # (ex.: só o sleeve sai da imagem, medido na câmera real) e o nome costuma estar inteiro
                     hint = "carta cortada pela borda"
             cards.append(CardResult(t.track_id, t.quad.copy(), t.detection, warped, h_inv, ident, list(t.history),
                                     pending, hint))

@@ -123,6 +123,46 @@ quadros); uma versão intermediária exibiu nome errado (17 quadros "See Red"/"C
 casado com o fragmento "Oready") — corrigido com similaridade mínima 0,82 e casamento aproximado só para nomes com
 ≥ 8 letras. Versão final: **0 nomes errados**.
 
+## 2c. Câmera real (celular como webcam)
+
+Testado com um celular como câmera 0 (1280×720, imagem em pé com faixas pretas laterais), carta física em português
+(*General Kudro de Drannith*) com sleeve, sobre mesa escura com textura, com sombra encostada na carta. Duas gravações
+de 15 s (`data_samples/video/camera_real_1.mp4` e `_2.mp4`, a 2ª com a carta inclinada e a poucos px da borda) e um
+teste de 25 s direto na câmera (`CameraSource`, o mesmo caminho do `camera.py`). Avaliação em tempo real (20
+quadros/s, OCR em segundo plano) por `tools/avaliar.py` (`evaluate_real_camera`).
+
+| Medida | Versão anterior | Final — gravação 1 | Final — gravação 2 |
+|---|---|---|---|
+| Quadros com a carta detectada (de 301) | 253 (era a **moldura da imagem**, não a carta) | 278 | 280 |
+| Nome certo (% dos quadros com a carta) | 0 % | **84,5 %** | **79,6 %** |
+| Nomes errados | 0 | **0** | **0** |
+| Quadros com detecção extra (falsa) | — | **0** | **0** |
+| IDs dados à carta | 1 | **1** | **1** |
+| 1º nome (s desde que a carta aparece) | nunca | 2,2 | 2,9 |
+| ms por quadro (mediana) | 14 | 27 | 30 |
+
+Direto na câmera (25 s): carta identificada como **ALTA** em 2,1 s, nome certo em 577 de 591 quadros, 25 quadros/s.
+
+Problemas encontrados e correções (cada um medido nas gravações; detalhes no diário):
+
+| # | Problema | Correção | Efeito |
+|---|---|---|---|
+| 1 | Faixas pretas do celular: a área entre elas tinha proporção de carta e virava "carta" | corte das faixas + descarte da moldura da imagem | a carta verdadeira deixa de ser escondida |
+| 2 | Textura da mesa ligada à borda da carta: nenhuma máscara achava a carta | detecção em escala reduzida (reserva) + refinamento dos cantos | 0 → 56 de 56 quadros amostrados |
+| 3 | Sombra encostada na carta entrava no contorno (trapézio) | preenchimento + abertura 7×7 na escala reduzida | contorno = borda do sleeve |
+| 4 | Carta corrigida de cabeça para baixo: nome só na 3ª etapa (~9 s) | estimativa de orientação pela caixa de texto | 1º nome em ~2–3 s |
+| 5 | Quadro isolado com carta + sombra misturava o contorno | filtro de saltos de tamanho no rastreador | recorte estável |
+| 6 | Sleeve encostado na borda da imagem: "carta cortada", OCR não tentado | OCR tentado se o contorno passou na proporção | gravação 2: 0 → ~80 % |
+| 7 | Recorte das faixas decidido no 1º quadro (preto): coordenadas mudavam no quadro 30 | não decidir em quadro escuro | 7 → 1 ID |
+| 8 | Quadriláteros pequenos na sombra ("aproxime a carta" sobre nada) | contraste interno mínimo | 21 → 0 quadros com detecção extra |
+
+**Efeito nas outras avaliações:** fotos reais e cenas sintéticas **idênticas** (20/22, 0 erros; F1 0,957, IoU 0,968,
+top-1 97 %); vídeo 3/3. Na câmera simulada (4 execuções): 0 detecções falsas e 0 nomes errados; de perto, Thirst for
+Meaning 70–89 % (antes ~47 %) e Forgeborn Oreads 30–37 % (antes ~78 %); de longe (~170 px), Forgeborn 0–68 % e
+Thirst 0 % (antes 46 %). A ordem das etapas de leitura foi escolhida pelo resultado na câmera real — ordens
+alternativas testadas (título localizado primeiro; ordem pelo tamanho da carta) pioraram a câmera real ou zeraram as
+cartas de longe. O tempo por quadro subiu de ~25 para ~35–40 ms (duas escalas + orientação), ainda > 25 quadros/s.
+
 ## 3. Desempenho
 
 | Medida | Valor |

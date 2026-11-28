@@ -114,7 +114,7 @@ python camera.py                                          # MODO AO VIVO: identi
 python camera.py --camera 1                               # outra câmera (python camera.py --listar mostra quais existem)
 python camera.py --video data_samples/video/camera_simulada_perto.mp4 # webcam simulada (cartas reais, mesa de carpete)
 
-python -m pytest                                          # 57 testes automatizados
+python -m pytest                                          # 63 testes automatizados
 python tools/avaliar.py                                   # recalcula as métricas -> results/
 python tools/gerar_amostras.py                            # recria as amostras sintéticas (determinístico)
 python tools/gerar_figuras.py                             # recria as figuras de docs/capturas
@@ -123,6 +123,8 @@ python tools/gerar_figuras.py                             # recria as figuras de
 ## Modo ao vivo (câmera em tempo real)
 
 ![Modo ao vivo](docs/capturas/camera_ao_vivo.jpg)
+
+<img src="docs/capturas/camera_real.jpg" width="260" alt="Câmera real: carta física identificada"> *Câmera real (celular como webcam): carta física em sleeve sobre mesa com textura, identificada como ALTA.*
 
 `python camera.py` abre a webcam numa janela própria (OpenCV), mais leve que a interface completa. Coloque as
 cartas sobre um fundo liso e contrastante, com um espaço entre elas e boa luz, sem reflexo sobre o nome.
@@ -140,6 +142,12 @@ cartas sobre um fundo liso e contrastante, com um espaço entre elas e boa luz, 
   "carta" (filtro de **solidez** do contorno); uma carta só aparece depois de vista em **3 quadros**; se ela some por
   instantes (mão na frente) e volta no mesmo lugar, **mantém o número e o nome** (reidentificação); o OCR lê em
   **etapas curtas** (~1–2 s cada, 2 leituras ao mesmo tempo) e **duas leituras concordando** confirmam o nome.
+- **Câmera real (celular como webcam):** testado com um celular como câmera 0 (DroidCam/Iriun e similares), que
+  envia a imagem em pé com **faixas pretas** nas laterais — elas são cortadas automaticamente. Funciona sobre mesa
+  com textura e com a carta em **sleeve**: a carta é procurada também numa versão reduzida da imagem (a textura fina
+  some, a borda da carta fica), a orientação é estimada antes do OCR (a caixa de texto clara fica embaixo) e regiões
+  sem conteúdo (sombra) são descartadas. Resultado nas gravações da câmera real: **1 ID por carta, 0 detecções
+  falsas, 0 nomes errados, ~80–85 % dos quadros com o nome certo, 1º nome em ~2–3 s**.
 - **Dica de uso:** a câmera abre em 1920×1080 quando suporta. Para ler o nome, a carta precisa ter **≈ 220 px ou mais
   de largura** na imagem — numa webcam a ~40–50 cm da mesa, isso é a carta ocupando ~1/6 da largura da imagem.
 
@@ -241,7 +249,7 @@ scanner-cartas-visao/
 │   ├── video/                  # mesa_demo.mp4 + verdade.json
 │   ├── invalidos/              # arquivos propositalmente inválidos
 │   └── catalogo_cartas.csv.gz  # catálogo (nome EN, nome PT, tipo, custo)
-├── tests/                      # pytest (57 testes, inclui fotos reais e câmera)
+├── tests/                      # pytest (63 testes, inclui fotos reais e câmera)
 ├── tools/                      # gerar_amostras.py, avaliar.py, gerar_figuras.py
 ├── results/                    # relatório de métricas, CSV, JSON e saídas anotadas
 ├── docs/                       # pipeline, arquitetura, métricas, diário, uso de IA, roteiro, capturas, apresentação
@@ -282,7 +290,19 @@ melhorias desta versão, **nenhuma** das 22 cartas reais era identificada.
 **Desempenho:** detecção ≈ 25 ms por imagem; OCR ≈ 0,3–1 s por carta (várias cartas em paralelo): ≈ 4,6 s para a foto de
 5 cartas e ≈ 12 s para a grade de 15; modo ao vivo ≈ 12 ms por quadro (o OCR roda em segundo plano).
 
-**3. Câmera ao vivo simulada** — webcam simulada a partir de cartas **reais** (recortadas da foto da grade) sobre uma
+**3. Câmera real** — celular usado como webcam (câmera 0, 1280×720 com faixas pretas laterais), carta real em
+português (*General Kudro de Drannith*) com sleeve sobre mesa com textura; duas gravações de 15 s
+(`data_samples/video/camera_real_*.mp4`) avaliadas em tempo real, e um teste de 25 s direto na câmera.
+
+| Medida | Antes desta rodada | Agora |
+|---|---|---|
+| Quadros em que a carta foi detectada | ~0 (a moldura da imagem virava "carta" e escondia a verdadeira) | **278 e 280 de 301** |
+| Quadros com o nome certo (dos quadros com a carta) | 0 | **84,5 % e 79,6 %** |
+| Nomes errados / detecções extras (falsas) / IDs da carta | — | **0 / 0 / 1** |
+| Tempo até o 1º nome (desde que a carta aparece) | nunca | **2,2 s e 2,9 s** |
+| Ao vivo direto na câmera (25 s) | — | ALTA em 2,1 s; nome certo em 577 de 591 quadros |
+
+**4. Câmera ao vivo simulada** — webcam simulada a partir de cartas **reais** (recortadas da foto da grade) sobre uma
 mesa com textura de carpete e área iluminada, com ruído, desfoque, JPEG, tremor e variação de exposição; avaliada em
 tempo real (20 quadros/s, OCR em segundo plano). Reproduz o cenário da gravação da equipe.
 
@@ -291,11 +311,13 @@ tempo real (20 quadros/s, OCR em segundo plano). Reproduz o cenário da gravaç�
 | Quadros com detecção falsa (carta "fantasma" na textura) | 130 de 200 | **0 de 200** (longe e perto) |
 | Gravação real da equipe (painel limpo, 899 quadros): quadros com detecção falsa | 111 | **0** |
 | Nomes errados exibidos | 0 (versões intermediárias desta rodada chegaram a 162 quadros — ver diário) | **0** |
-| Carta a ~250 px (perto): quadros com o nome certo / 1º nome | — | Forgeborn Oreads 78 % / 2,2 s; Thirst for Meaning 47 % / 3,5 s |
-| Carta a ~170 px (longe, como na gravação) | — | Thirst for Meaning 46 %; Forgeborn Oreads não lida (rótulo pede "aproxime a carta") |
-| Tempo por quadro (detecção + rastreamento) | 66 ms | **25 ms** |
+| Carta a ~250 px (perto): quadros com o nome certo | — | Thirst for Meaning 70–89 %; Forgeborn Oreads 30–37 % |
+| Carta a ~170 px (longe, como na gravação) | — | instável: Forgeborn Oreads 0–68 %, Thirst for Meaning 0 % (rótulo pede "aproxime a carta") |
+| Tempo por quadro (detecção + rastreamento) | 66 ms | **~35–40 ms** (detecção em duas escalas + orientação) |
 
-Por ser em tempo real, as porcentagens variam alguns pontos entre execuções (ex.: Forgeborn de perto 77,5–82 %).
+Faixas de 4 execuções em tempo real: o OCR da carta simulada oscila (ex.: "FOFgeDOrm Oreads" não casa, "Forçeborn
+Oreads" casa). A ordem das leituras foi escolhida pelo resultado na **câmera real** (seção 3); na simulada ela
+melhorou a Thirst de perto (47 % → ~80 %) e piorou a Forgeborn de perto (78 % → ~33 %) — ver docs/METRICAS.md.
 
 ## Exemplos de entrada e saída
 
@@ -322,8 +344,10 @@ Por ser em tempo real, as porcentagens variam alguns pontos entre execuções (e
   rejeitado junto (Rakdos Charm deitada ao lado da tigela, na câmera simulada).
 - O OCR é o gargalo: no modo ao vivo ele roda em segundo plano (2 leituras ao mesmo tempo, em etapas), então com
   muitas cartas novas o nome da última pode levar alguns segundos.
-- A gravação da câmera da equipe tinha cartas pequenas (~140 px) e foi capturada da tela; as métricas de leitura
-  pela câmera vêm da câmera simulada. **Vale repetir o teste com cartas físicas mais perto da câmera.**
+- A câmera real foi testada com **uma** carta física (em português, com sleeve). Vale repetir com várias cartas,
+  cartas em inglês e outras mesas/iluminações; uma mudança brusca de luz durante o teste fez a detecção falhar por
+  alguns quadros.
+- Se o celular bloquear a tela, a câmera 0 passa a enviar a imagem do bloqueio (cadeado) — mantenha a tela ligada.
 
 ## Ética e privacidade
 - Todo o processamento é **local**: nenhuma imagem é enviada para serviços externos; nenhum VLM ou API paga é usado.

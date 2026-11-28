@@ -70,6 +70,61 @@ def validate_frame(image: np.ndarray | None, origin: str = "quadro") -> np.ndarr
     return image
 
 
+BAR_LEVEL = 24             # faixa preta: 99 % dos pixels da linha/coluna abaixo deste nível de cinza
+MIN_BAR_FRACTION = 0.02    # faixas menores que 2 % do lado são ignoradas (bordas escuras da lente)
+
+
+def content_box(frame: np.ndarray) -> tuple[int, int, int, int] | None:
+    """Área útil (x0, x1, y0, y1) sem as faixas pretas que celulares usados como webcam (DroidCam, Iriun, câmera
+    do Windows) põem em volta da imagem em pé. Uma mesa escura não é cortada: ela tem textura acima de BAR_LEVEL,
+    a faixa artificial é preta uniforme."""
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY) if frame.ndim == 3 else frame
+    small = gray[::4, ::4]
+    cols = np.percentile(small, 99, axis=0) >= BAR_LEVEL
+    rows = np.percentile(small, 99, axis=1) >= BAR_LEVEL
+    h, w = gray.shape[:2]
+    if not cols.any() or not rows.any():
+        return None                                      # quadro todo escuro (câmera iniciando, tela bloqueada)
+    x0, x1 = np.argmax(cols) * 4, (len(cols) - np.argmax(cols[::-1])) * 4
+    y0, y1 = np.argmax(rows) * 4, (len(rows) - np.argmax(rows[::-1])) * 4
+    if x0 < MIN_BAR_FRACTION * w:
+        x0 = 0
+    if w - x1 < MIN_BAR_FRACTION * w:
+        x1 = w
+    if y0 < MIN_BAR_FRACTION * h:
+        y0 = 0
+    if h - y1 < MIN_BAR_FRACTION * h:
+        y1 = h
+    if (x1 - x0) < 0.3 * w or (y1 - y0) < 0.3 * h:      # quase todo escuro (câmera tampada): sem decisão
+        return None
+    return int(x0), int(min(x1, w)), int(y0), int(min(y1, h))
+
+
+class BarCropper:
+    """Corta as faixas pretas de forma estável: recalcula a área útil a cada `every` quadros e só muda o recorte
+    quando ele muda de verdade (o rastreador depende de coordenadas estáveis)."""
+
+    def __init__(self, every: int = 30):
+        self.every, self.count, self.box = every, 0, None
+
+    def __call__(self, frame: np.ndarray) -> np.ndarray:
+        if frame is None or not frame.size:
+            return frame
+        # enquanto não houver imagem (quadros pretos do início), recalcula a cada quadro: decidir o recorte num
+        # quadro preto e corrigir 30 quadros depois mudava as coordenadas e a carta "trocava de número"
+        if self.box is None or self.count % self.every == 0:
+            box = content_box(frame)
+            if box is not None and (self.box is None or max(abs(a - b) for a, b in zip(self.box, box)) > 8):
+                self.box = box
+        self.count += 1
+        if self.box is None:
+            return frame
+        x0, x1, y0, y1 = self.box
+        if (x1 - x0, y1 - y0) == frame.shape[1::-1]:
+            return frame
+        return frame[y0:y1, x0:x1]
+
+
 class VideoSource:
     """Vídeo gravado. `read()` devolve None no fim do arquivo."""
 
@@ -90,10 +145,11 @@ class VideoSource:
         fps = self.cap.get(cv2.CAP_PROP_FPS)
         self.fps = fps if fps and fps > 0 else 25.0
         self.frame_count = int(self.cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        self.crop = BarCropper()           # gravações de celular em pé vêm com faixas pretas
 
     def read(self) -> np.ndarray | None:
         ok, frame = self.cap.read()
-        return frame if ok else None
+        return self.crop(frame) if ok else None
 
     def release(self) -> None:
         self.cap.release()
@@ -120,6 +176,7 @@ class CameraSource:
         self.fps = fps if fps and fps > 0 else 30.0      # alguns drivers devolvem -1
         self.index = index
         self.failures = 0
+        self.crop = BarCropper()           # celular em pé como webcam: faixas pretas nas laterais
 
     def read(self) -> np.ndarray | None:
         ok, frame = self.cap.read()
@@ -129,7 +186,7 @@ class CameraSource:
                 raise InputError(f"{self.name} parou de enviar imagens (desconectada?).")
             return np.empty(0)          # quadro perdido: o chamador ignora e tenta de novo
         self.failures = 0
-        return frame
+        return self.crop(frame)
 
     def release(self) -> None:
         self.cap.release()

@@ -49,6 +49,24 @@ class PreprocessResult:
         preenche a carta inteira e une cartas vizinhas; aqui o contorno fino de cada carta continua fechado."""
         return cv2.dilate(self.edges, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)), iterations=1)
 
+    def coarse_mask(self, target: int = 200) -> tuple[np.ndarray, int]:
+        """Máscara em escala reduzida (maior lado ~`target` px) e o fator de redução.
+
+        Mesas com textura (carpete, madeira, tecido) enchem a imagem de bordas curtas que se ligam à borda da carta;
+        na imagem reduzida (média por área) a textura fina some e a borda da carta, longa e de alto contraste, fica.
+        As regiões fechadas são preenchidas e uma abertura apaga linhas finas encostadas (a borda de uma sombra
+        colada na carta, a faixa entre a carta e a borda da imagem), deixando só blocos sólidos (7 px: 5 px
+        deixava a faixa — medido na 2ª gravação da câmera real). Sem CLAHE: ele devolveria o contraste à textura.
+        """
+        f = max(1, round(max(self.gray.shape[:2]) / target))
+        small = cv2.resize(self.gray, None, fx=1 / f, fy=1 / f, interpolation=cv2.INTER_AREA) if f > 1 else self.gray
+        edges = cv2.Canny(cv2.GaussianBlur(small, (3, 3), 0), 50, 150)
+        edges = cv2.dilate(edges, cv2.getStructuringElement(cv2.MORPH_RECT, (3, 3)))
+        contours, _ = cv2.findContours(edges, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        filled = np.zeros_like(edges)
+        cv2.drawContours(filled, contours, -1, 255, -1)
+        return cv2.morphologyEx(filled, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7))), f
+
     def to_original(self, pts: np.ndarray) -> np.ndarray:
         """Mapeia pontos do espaço de trabalho para a imagem original."""
         return np.asarray(pts, np.float32) / self.scale

@@ -165,6 +165,85 @@ def _split_blob(c: np.ndarray, shape: tuple[int, int], min_area: float) -> list[
     return []
 
 
+def _is_frame(d: CardDetection, w: int, h: int, tol: float = 0.03) -> bool:
+    """O quadrilátero é a própria moldura da imagem (3+ cantos nos cantos da imagem): acontece quando a textura da mesa
+    enche a máscara até a borda — e, com a imagem em pé do celular (~9:16 recortada), a moldura tem quase a proporção
+    de uma carta. Ela "engolia" a carta verdadeira na seleção (fica o maior contorno)."""
+    corners = np.array([[0, 0], [w - 1, 0], [w - 1, h - 1], [0, h - 1]], np.float32)
+    lim = tol * float(np.hypot(w, h))
+    near = sum(float(np.min(np.linalg.norm(corners - p, axis=1))) < lim for p in np.asarray(d.quad, np.float32))
+    return near >= 3
+
+
+def _line_intersection(l1, l2) -> np.ndarray | None:
+    (vx1, vy1, x1, y1), (vx2, vy2, x2, y2) = l1, l2
+    det = vx1 * (-vy2) - vy1 * (-vx2)
+    if abs(det) < 1e-6:
+        return None
+    t = ((x2 - x1) * (-vy2) - (y2 - y1) * (-vx2)) / det
+    return np.array([x1 + t * vx1, y1 + t * vy1], np.float32)
+
+
+def refine_quad(gray: np.ndarray, quad: np.ndarray, band: float) -> np.ndarray:
+    """Refina os cantos de um quadrilátero achado na escala reduzida (erro de ~1 px reduzido = 4 px aqui).
+
+    Para cada lado, pega os pixels de borda (Canny sem CLAHE) a até `band` px do lado, longe dos cantos, e ajusta
+    uma reta robusta (Huber: a textura da mesa perto do lado pesa pouco); os novos cantos são as intersecções das
+    retas vizinhas. Lado sem bordas suficientes ou canto que "fugiria" mais que 2x a banda: mantém o original.
+    Sem isso, uma carta a poucos px da borda da imagem era dada como cortada (canto estimado fora da imagem).
+    """
+    q = np.asarray(quad, np.float32).reshape(4, 2)
+    h, w = gray.shape[:2]
+    m = int(np.ceil(band)) + 2
+    x0, y0 = max(int(q[:, 0].min()) - m, 0), max(int(q[:, 1].min()) - m, 0)
+    x1, y1 = min(int(q[:, 0].max()) + m + 1, w), min(int(q[:, 1].max()) + m + 1, h)
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return q
+    edges = cv2.Canny(cv2.GaussianBlur(gray[y0:y1, x0:x1], (5, 5), 0), 50, 150)
+    ys, xs = np.nonzero(edges)
+    if len(xs) < 20:
+        return q
+    pts = np.stack([xs + x0, ys + y0], axis=1).astype(np.float32)
+    lines = []
+    for i in range(4):
+        a, b = q[i], q[(i + 1) % 4]
+        d = b - a
+        length = float(np.linalg.norm(d))
+        if length < 1:
+            return q
+        u = d / length
+        rel = pts - a
+        along = rel @ u
+        dist = np.abs(rel[:, 0] * u[1] - rel[:, 1] * u[0])
+        sel = pts[(dist <= band) & (along > 0.15 * length) & (along < 0.85 * length)]
+        if len(sel) < max(10, 0.2 * length):
+            lines.append((u[0], u[1], a[0], a[1]))           # poucas bordas: mantém o lado original
+            continue
+        vx, vy, cx, cy = cv2.fitLine(sel, cv2.DIST_HUBER, 0, 0.01, 0.01).ravel()
+        lines.append((vx, vy, cx, cy))
+    out = []
+    for i in range(4):
+        c = _line_intersection(lines[(i - 1) % 4], lines[i])
+        if c is None or np.linalg.norm(c - q[i]) > 2 * band:
+            return q
+        out.append(c)
+    return np.array(out, np.float32)
+
+
+MIN_CONTENT_STD = 20.0
+
+
+def content_contrast(image: np.ndarray, quad: np.ndarray) -> float:
+    """Desvio-padrão do cinza no miolo da região corrigida (63x88 px). Medido: cartas verdadeiras (fotos reais,
+    cenas sintéticas, vídeos, câmera) >= 25; quadriláteros falsos na sombra escura / mesa da câmera real <= 23,
+    quase todos <= 18."""
+    dst = np.array([[0, 0], [62, 0], [62, 87], [0, 87]], np.float32)
+    m = cv2.getPerspectiveTransform(upright_corners(quad), dst)
+    small = cv2.warpPerspective(image, m, (63, 88), flags=cv2.INTER_AREA)
+    gray = cv2.cvtColor(small, cv2.COLOR_BGR2GRAY) if small.ndim == 3 else small
+    return float(gray[8:-8, 6:-6].std())
+
+
 def _inside(a: CardDetection, b: CardDetection) -> bool:
     """O centro de `a` está dentro do quadrilátero de `b`."""
     return cv2.pointPolygonTest(b.quad.reshape(-1, 1, 2).astype(np.float32), a.center, False) >= 0
@@ -240,10 +319,23 @@ def detect_cards(pre: PreprocessResult, image: np.ndarray, params: Params) -> li
     """Detecta as cartas e calcula a homografia de cada uma. Lista vazia = nenhuma carta (não é erro)."""
     # candidatos de três máscaras, escolhidos juntos: morfologia forte (contorno com falhas), bordas finas (cartas
     # lado a lado em fotos reais) e limiarização adaptativa (pouco contraste, desfoque)
-    dets = _select(_candidates(pre.mask, params, "canny") + _candidates(pre.light_mask(), params, "bordas finas")
-                   + _candidates(pre.alt_mask(), params, "adaptativa"))
+    coarse, f = pre.coarse_mask()
+    reduced = _candidates(coarse, params, "reduzida")
+    for d in reduced:                            # escala reduzida -> espaço de trabalho, cantos refinados
+        d.quad = refine_quad(pre.gray, d.quad * f, band=2.0 * f)
+    h, w = pre.gray.shape[:2]
+    cands = (_candidates(pre.mask, params, "canny") + _candidates(pre.light_mask(), params, "bordas finas")
+             + _candidates(pre.alt_mask(), params, "adaptativa"))
+    dets = _select([d for d in cands if not _is_frame(d, w, h)])
+    # escala reduzida só como reserva: onde a escala normal não achou carta (cantos menos precisos — medido na
+    # câmera simulada: competindo com a escala normal, trocava contornos bons por piores)
+    for d in _select([d for d in reduced if not _is_frame(d, w, h)]):
+        if not any(_inside(d, s) or _inside(s, d) for s in dets):
+            dets.append(d)
     for d in dets:
         d.quad = pre.to_original(d.quad)          # espaço de trabalho -> imagem original
+    # carta tem conteúdo (caixa de texto clara, arte, moldura); sombra e mesa lisa não
+    dets = [d for d in dets if content_contrast(image, d.quad) >= MIN_CONTENT_STD]
     # ordem de leitura estável: de cima para baixo, da esquerda para a direita
     dets.sort(key=lambda d: (round(d.center[1] / 80), d.center[0]))
     return dets
